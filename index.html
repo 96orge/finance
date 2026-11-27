@@ -1122,7 +1122,7 @@
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-outline" onclick="document.getElementById('log-payment-modal').classList.remove('active')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Add to Income</button>
+                    <button type="submit" class="btn btn-primary" data-confirm-label="Add to Income">Review Payment</button>
                 </div>
             </form>
         </div>
@@ -1284,7 +1284,7 @@
                 </label>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-outline" onclick="document.getElementById('debt-payment-modal').classList.remove('active')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Record Payment</button>
+                    <button type="submit" class="btn btn-primary" data-confirm-label="Record Payment">Review Payment</button>
                 </div>
             </form>
         </div>
@@ -1379,7 +1379,7 @@
                 </label>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-outline" onclick="document.getElementById('contribute-modal').classList.remove('active')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Add Contribution</button>
+                    <button type="submit" class="btn btn-primary" data-confirm-label="Add Contribution">Review Contribution</button>
                 </div>
             </form>
         </div>
@@ -1521,7 +1521,7 @@
                 </label>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-outline" onclick="document.getElementById('activity-modal').classList.remove('active')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Record</button>
+                    <button type="submit" class="btn btn-primary" data-confirm-label="Record">Review Activity</button>
                 </div>
             </form>
         </div>
@@ -1610,7 +1610,7 @@
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-outline" onclick="document.getElementById('transfer-modal').classList.remove('active')">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Transfer</button>
+                    <button type="submit" class="btn btn-primary" data-confirm-label="Confirm Transfer">Review Transfer</button>
                 </div>
             </form>
         </div>
@@ -1695,6 +1695,25 @@
                     <button type="submit" class="btn btn-primary">Save Review</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- MODAL: BRANDED CONFIRMATION DIALOG (replaces native confirm() for destructive actions) -->
+    <div class="modal-overlay" id="confirm-modal">
+        <div class="modal-content glass-card confirm-modal-content">
+            <div class="modal-header">
+                <h2 id="confirm-modal-title">Are you sure?</h2>
+                <button type="button" class="btn-close-modal" id="btn-confirm-modal-close" aria-label="Close dialog"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
+            <p id="confirm-modal-message" class="confirm-modal-message"></p>
+            <label class="confirm-modal-checkbox-row" id="confirm-modal-checkbox-row" hidden>
+                <input type="checkbox" id="confirm-modal-checkbox">
+                <span id="confirm-modal-checkbox-label"></span>
+            </label>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-outline" id="btn-confirm-modal-cancel">Cancel</button>
+                <button type="button" class="btn btn-danger" id="btn-confirm-modal-ok">Delete</button>
+            </div>
         </div>
     </div>
 

@@ -215,6 +215,9 @@ body {
 
 html { overflow-x: clip; }
 
+/* Component rules like .form-group { display: flex } would otherwise beat the hidden attribute. */
+[hidden] { display: none !important; }
+
 /* Brand type: Poppins for headings and the wordmark, Source Sans 3 for everything else. */
 h1, h2, h3, h4, h5, h6,
 .sidebar-brand span,
@@ -1186,6 +1189,12 @@ textarea:focus {
     width: 100%;
 }
 
+.btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
 /* Modals styling */
 .modal-overlay {
     position: fixed;
@@ -1259,6 +1268,89 @@ textarea:focus {
     justify-content: flex-end;
     gap: 0.85rem;
     margin-top: var(--space-8);
+}
+
+/* Inline reason shown while a modal's primary action is disabled */
+.form-validity-hint {
+    display: none;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+    font-size: var(--text-xs);
+    color: var(--color-danger);
+}
+
+.form-validity-hint.visible {
+    display: flex;
+}
+
+/* Branded confirmation dialog (replaces native confirm()) */
+.confirm-modal-content {
+    max-width: 420px;
+}
+
+.confirm-modal-message {
+    color: var(--text-secondary);
+    line-height: 1.5;
+}
+
+.confirm-modal-checkbox-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin-top: var(--space-6);
+    padding: var(--space-3);
+    background: var(--tint-1);
+    border-radius: var(--border-radius-sm);
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.confirm-modal-checkbox-row input[type="checkbox"] {
+    margin-top: 0.2rem;
+    accent-color: var(--color-danger);
+}
+
+/* Money-movement review step: a read-only summary shown before the final
+   confirm, in place of the form fields (button-hierarchy skill). */
+.review-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.review-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-4);
+    padding: var(--space-3) 0;
+    border-bottom: 1px solid var(--border-glass);
+}
+
+.review-row:last-of-type {
+    border-bottom: none;
+}
+
+.review-row-label {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+}
+
+.review-row-value {
+    font-weight: 600;
+    color: var(--text-primary);
+    text-align: right;
+}
+
+.review-row-emphasis .review-row-value {
+    font-size: var(--text-3xl);
+    font-weight: 700;
+}
+
+.review-back-btn {
+    margin-top: var(--space-3);
+    align-self: flex-start;
 }
 
 /* Custom Type Toggle Button selector */
@@ -1728,6 +1820,7 @@ h3 + .section-desc { margin-top: 0; }
 
 .budget-summary-info {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
     font-size: 0.85rem;
@@ -1735,8 +1828,9 @@ h3 + .section-desc { margin-top: 0; }
 }
 
 .budget-summary-amount {
-    font-size: 0.85rem;
-    font-weight: 600;
+    white-space: nowrap;
+    font-size: var(--text-base);
+    font-weight: 700;
     color: var(--text-primary);
     margin-left: 0.5rem;
 }
@@ -2318,10 +2412,11 @@ h3 + .section-desc { margin-top: 0; }
     border-radius: 12px;
 }
 
-.income-source-title { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+/* The 10rem basis makes the amount wrap under a long name on phones instead of squeezing it. */
+.income-source-title { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; }
 .income-source-name { font-weight: 600; }
 .income-source-meta { font-size: 0.78rem; color: var(--text-muted); }
-.income-source-amount { font-weight: 700; color: var(--color-success); }
+.income-source-amount { margin-left: auto; font-size: var(--text-md); font-weight: 700; color: var(--color-success); }
 .income-source-sub { font-size: 0.82rem; color: var(--text-secondary); margin: 0.6rem 0; }
 .income-source-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 
@@ -2348,7 +2443,7 @@ h3 + .section-desc { margin-top: 0; }
 
 .quick-add-row-label { font-weight: 600; flex: 1 1 auto; min-width: 0; }
 .quick-add-row-meta { font-size: 0.78rem; color: var(--text-muted); }
-.quick-add-row-amount { margin-left: auto; font-weight: 600; }
+.quick-add-row-amount { margin-left: auto; font-size: var(--text-md); font-weight: 700; }
 
 /* --- Needs vs Wants --- */
 .nw-split-bar {
@@ -2586,11 +2681,15 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 .goal-mini { margin-bottom: 0.8rem; }
 .goal-mini-row {
     display: flex;
+    flex-wrap: wrap; /* lets the amount drop below a long goal name on phones */
     justify-content: space-between;
+    align-items: baseline;
     font-size: 0.82rem;
     margin-bottom: 0.35rem;
-    gap: var(--space-3);
+    gap: 0 var(--space-3);
 }
+.goal-mini-amount { margin-left: auto; font-size: var(--text-base); font-weight: 700; }
+.goal-mini-target { font-size: 0.82rem; font-weight: 400; color: var(--text-secondary); }
 .goal-mini-total { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.6rem; }
 
 /* --- Goals view --- */
@@ -2624,7 +2723,16 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 .goal-card-name { font-weight: 600; }
 .goal-card-meta { font-size: 0.76rem; color: var(--text-muted); }
 .goal-card-pct { font-weight: 700; }
-.goal-card-sub { font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.45rem; }
+.goal-card-amounts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-2);
+    margin-top: 0.6rem;
+}
+.goal-card-saved { font-size: var(--text-lg); font-weight: 700; white-space: nowrap; }
+.goal-card-target { font-size: 0.9rem; color: var(--text-secondary); white-space: nowrap; }
+.goal-card-sub { font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.25rem; }
 
 /* --- Fund-your-goals modal rows --- */
 .fund-goal-row {
@@ -2667,7 +2775,7 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 }
 
 .person-rollup-name { font-weight: 600; }
-.person-rollup-amount { font-weight: 600; font-size: 0.9rem; }
+.person-rollup-amount { font-weight: 700; font-size: var(--text-md); }
 .person-rollup-count { font-size: var(--text-xs); color: var(--text-muted); margin-left: auto; }
 
 /* --- Investments widget --- */
@@ -2724,7 +2832,7 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
     margin-left: 0.35rem;
 }
 .holding-meta { display: block; font-size: 0.76rem; color: var(--text-muted); margin-top: 0.2rem; }
-.holding-value { text-align: right; font-weight: 700; white-space: nowrap; }
+.holding-value { text-align: right; font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
 .holding-value-naira { display: block; font-size: 0.76rem; font-weight: 400; color: var(--text-muted); }
 
 .holding-price-row {
@@ -2776,7 +2884,7 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 
 .subscription-name { font-weight: 600; font-size: 0.9rem; }
 .subscription-meta { font-size: var(--text-xs); color: var(--text-muted); }
-.subscription-amount { margin-left: auto; font-weight: 600; }
+.subscription-amount { margin-left: auto; font-size: var(--text-md); font-weight: 700; }
 .subscription-total { font-size: 0.8rem; color: var(--text-secondary); margin-top: 0.6rem; }
 
 @media (max-width: 600px) {
@@ -2906,6 +3014,7 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 
 .account-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
 }
@@ -2920,11 +3029,12 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
     color: var(--color-accent-ink);
 }
 
-.account-title { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+/* Same 10rem basis as .income-source-title: the balance wraps under a long name on phones. */
+.account-title { display: flex; flex-direction: column; flex: 1 1 10rem; min-width: 0; }
 .account-name { font-weight: 600; }
 .account-meta { font-size: 0.76rem; color: var(--text-muted); }
 .account-meta::first-letter { text-transform: uppercase; }
-.account-balance { font-weight: 700; white-space: nowrap; }
+.account-balance { margin-left: auto; font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
 
 .income-source-amount-bill { color: var(--color-danger); }
 
@@ -2973,7 +3083,7 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 .transfer-title { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
 .transfer-name { font-weight: 600; font-size: 0.9rem; }
 .transfer-meta { font-size: 0.76rem; color: var(--text-muted); }
-.transfer-amount { font-weight: 700; white-space: nowrap; }
+.transfer-amount { font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
 
 /* --- Monthly review modal --- */
 .modal-wide { max-width: 620px; }

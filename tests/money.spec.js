@@ -45,6 +45,10 @@ test('moving money between accounts changes both balances, but not income, spend
     await page.locator('#transfer-to').selectOption('palm');
     await page.locator('#transfer-amount').fill('30000');
     await page.locator('#transfer-form button[type="submit"]').click();
+    // Money only moves after the review summary is confirmed.
+    await expect(page.locator('#transfer-form .review-panel')).toContainText('30,000.00');
+    expect(await page.evaluate(() => state.transfers.length)).toBe(0);
+    await page.locator('#transfer-form button[type="submit"]').click();
     await expect(page.locator('#transfers-history')).toContainText('GTBank');
 
     const after = await page.evaluate(() => ({
@@ -92,6 +96,9 @@ test('buying USD stock with no ₦/$ rate records the trade but never a dollar a
     await page.locator('#activity-price').fill('20');
     await page.locator('#activity-log-tx').check();
     await page.locator('#activity-form button[type="submit"]').click();
+    await expect(page.locator('#activity-form .review-row-emphasis')).toContainText('$100.00');
+    await page.locator('#activity-form button[type="submit"]').click();
+    await expect(page.locator('#activity-modal')).not.toHaveClass(/\bactive\b/);
 
     const result = await page.evaluate(() => ({
         units: state.investments.holdings[0].units,
