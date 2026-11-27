@@ -48,6 +48,12 @@ debts, goals).
 Two buttons on the same row must come from **different** rows of this table
 (e.g. primary + text, or outline + text) — never two from the same row.
 
+**Modal footers:** inside `.modal-actions`, put the dismiss button first as
+`btn btn-text` ("Cancel", "Close", "Not now") and the primary second. On phones the
+footer stacks itself: the primary goes full width, pinned to the bottom of the
+sheet while the form scrolls, with the Cancel link and any disabled-reason hint
+above it.
+
 ## Finance-specific extras
 
 - **Confirm every money movement with a summary screen** (amount, recipient/category, fee if any) before the final confirming button. Use `enterMoneyReview(form, rows)` / `exitMoneyReview(form)` in `app.js`: the submit handler validates, shows the summary on the first click (`if (!form.classList.contains('reviewing')) { enterMoneyReview(...); return; }`), and saves on the second. Call `exitMoneyReview` when the modal opens. The button reads "Review …" and carries its final label in `data-confirm-label`. Mark the amount row `emphasis: true`; only add a fee row when there is a fee.

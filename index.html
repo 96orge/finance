@@ -951,7 +951,7 @@
                 </div>
 
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" id="btn-cancel-tx">Cancel</button>
+                    <button type="button" class="btn btn-text" id="btn-cancel-tx">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Transaction</button>
                 </div>
             </form>
@@ -1023,7 +1023,7 @@
                 </div>
 
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" id="btn-cancel-cat">Cancel</button>
+                    <button type="button" class="btn btn-text" id="btn-cancel-cat">Cancel</button>
                     <button type="submit" class="btn btn-primary">Create Category</button>
                 </div>
             </form>
@@ -1084,7 +1084,7 @@
                     <textarea id="src-notes" rows="2" placeholder="Anything worth remembering..."></textarea>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('income-source-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('income-source-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Source</button>
                 </div>
             </form>
@@ -1121,7 +1121,7 @@
                     <select id="pay-account"></select>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('log-payment-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('log-payment-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary" data-confirm-label="Add to Income">Review Payment</button>
                 </div>
             </form>
@@ -1186,7 +1186,7 @@
                     </div>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('quick-add-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('quick-add-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Quick Add</button>
                 </div>
             </form>
@@ -1242,7 +1242,7 @@
                     <textarea id="debt-notes" rows="2" placeholder="What was it for..."></textarea>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('debt-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('debt-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Debt</button>
                 </div>
             </form>
@@ -1283,7 +1283,7 @@
                     <span id="dp-log-tx-label">Also log as a transaction</span>
                 </label>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('debt-payment-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('debt-payment-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary" data-confirm-label="Record Payment">Review Payment</button>
                 </div>
             </form>
@@ -1337,7 +1337,7 @@
                     </div>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('goal-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('goal-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Goal</button>
                 </div>
             </form>
@@ -1378,7 +1378,7 @@
                     <span>Also log as an expense (Savings)</span>
                 </label>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('contribute-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('contribute-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary" data-confirm-label="Add Contribution">Review Contribution</button>
                 </div>
             </form>
@@ -1396,8 +1396,8 @@
                 <p class="section-desc">You just logged some income. Move a little into your goals now? Leave a field blank to skip it.</p>
                 <div id="fund-goals-list"></div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('fund-goals-modal').classList.remove('active')">Not now</button>
-                    <button type="submit" class="btn btn-primary">Set Aside</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('fund-goals-modal').classList.remove('active')">Not now</button>
+                    <button type="submit" class="btn btn-primary" data-confirm-label="Set Aside">Review</button>
                 </div>
             </form>
         </div>
@@ -1455,7 +1455,7 @@
                     <textarea id="holding-notes" rows="2" placeholder="Thesis, plan, ..."></textarea>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('holding-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('holding-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Holding</button>
                 </div>
             </form>
@@ -1520,7 +1520,7 @@
                     <span id="activity-log-tx-label">Also log as a cash transaction</span>
                 </label>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('activity-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('activity-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary" data-confirm-label="Record">Review Activity</button>
                 </div>
             </form>
@@ -1566,7 +1566,7 @@
                     <span>Archived (hide from net worth and pickers)</span>
                 </label>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('account-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('account-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Account</button>
                 </div>
             </form>
@@ -1609,7 +1609,7 @@
                     <input type="text" id="transfer-notes" placeholder="e.g. moving savings to fixed deposit">
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('transfer-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('transfer-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary" data-confirm-label="Confirm Transfer">Review Transfer</button>
                 </div>
             </form>
@@ -1670,7 +1670,7 @@
                     <textarea id="rx-notes" rows="2" placeholder="Plan / package / anything worth noting"></textarea>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('recurring-expense-modal').classList.remove('active')">Cancel</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('recurring-expense-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Bill</button>
                 </div>
             </form>
@@ -1691,7 +1691,7 @@
                     <textarea id="review-note" rows="4" placeholder="What went well? What will you change next month?"></textarea>
                 </div>
                 <div class="modal-actions">
-                    <button type="button" class="btn btn-outline" onclick="document.getElementById('review-modal').classList.remove('active')">Close</button>
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('review-modal').classList.remove('active')">Close</button>
                     <button type="submit" class="btn btn-primary">Save Review</button>
                 </div>
             </form>
@@ -1711,7 +1711,7 @@
                 <span id="confirm-modal-checkbox-label"></span>
             </label>
             <div class="modal-actions">
-                <button type="button" class="btn btn-outline" id="btn-confirm-modal-cancel">Cancel</button>
+                <button type="button" class="btn btn-text" id="btn-confirm-modal-cancel">Cancel</button>
                 <button type="button" class="btn btn-danger" id="btn-confirm-modal-ok">Delete</button>
             </div>
         </div>

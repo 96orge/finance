@@ -1753,8 +1753,8 @@ function refreshFormValidity(form) {
         hint.className = 'form-validity-hint';
         hint.setAttribute('aria-live', 'polite');
         hint.innerHTML = '<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span></span>';
-        const actions = form.querySelector('.modal-actions');
-        actions.insertAdjacentElement('beforebegin', hint);
+        // Inside the footer, so the reason stays next to the disabled button even when the footer is sticky.
+        form.querySelector('.modal-actions').prepend(hint);
     }
 
     const valid = form.checkValidity();
@@ -1805,7 +1805,7 @@ function enterMoneyReview(form, rows) {
             <span class="review-row-label">${escapeHtml(r.label)}</span>
             <span class="review-row-value">${escapeHtml(r.value)}</span>
         </div>
-    `).join('') + '<button type="button" class="btn-text review-back-btn">Edit details</button>';
+    `).join('') + '<button type="button" class="btn btn-text review-back-btn">Edit details</button>';
     panel.querySelector('.review-back-btn').addEventListener('click', () => exitMoneyReview(form));
 
     Array.from(form.children).forEach((child) => {
@@ -2413,11 +2413,15 @@ function renderQuickAddsManager() {
         row.className = 'quick-add-row';
         row.innerHTML = `
             <span class="quick-add-row-icon" style="background:${cat.color}15;color:${cat.color}"><i class="${qa.icon || cat.icon}"></i></span>
-            <span class="quick-add-row-label">${escapeHtml(qa.label)}</span>
-            <span class="quick-add-row-meta">${qa.type === 'income' ? 'Income' : 'Expense'} &bull; ${escapeHtml(cat.name)}</span>
-            <span class="quick-add-row-amount">${formatNaira(qa.amount)}</span>
-            <button class="btn-action btn-action-edit" onclick="openQuickAddModal('${qa.id}')" title="Edit"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn-action btn-action-delete" onclick="deleteQuickAdd('${qa.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+            <span class="quick-add-row-title">
+                <span class="quick-add-row-label">${escapeHtml(qa.label)}</span>
+                <span class="quick-add-row-meta">${qa.type === 'income' ? 'Income' : 'Expense'} &bull; ${escapeHtml(cat.name)}</span>
+            </span>
+            <span class="quick-add-row-end">
+                <span class="quick-add-row-amount">${formatNaira(qa.amount)}</span>
+                <button class="btn-action btn-action-edit" onclick="openQuickAddModal('${qa.id}')" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                <button class="btn-action btn-action-delete" onclick="deleteQuickAdd('${qa.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+            </span>
         `;
         box.appendChild(row);
     });
@@ -3251,9 +3255,19 @@ document.getElementById('contribute-form').addEventListener('submit', (e) => {
 // --- Pay yourself first ---
 const fundGoalsModal = document.getElementById('fund-goals-modal');
 
+// The guard in initFormValidityGuards only sees native validity, so "at least one
+// amount" is expressed as a custom validity message on the first input.
+function syncFundGoalsValidity() {
+    const inputs = [...document.querySelectorAll('.fund-goal-input')];
+    const anyAmount = inputs.some(inp => parseFloat(inp.value) > 0);
+    inputs[0]?.setCustomValidity(anyAmount ? '' : 'Enter an amount for at least one goal, or choose “Not now”.');
+}
+document.getElementById('fund-goals-form').addEventListener('input', syncFundGoalsValidity);
+
 function maybePromptFundGoals() {
     const active = state.goals.filter(g => g.status === 'active');
     if (active.length === 0 || !fundGoalsModal) return;
+    exitMoneyReview(document.getElementById('fund-goals-form'));
     document.getElementById('fund-goals-list').innerHTML = active.map(g => `
         <label class="fund-goal-row">
             <span class="fund-goal-name">${escapeHtml(g.name)}</span>
@@ -3263,22 +3277,40 @@ function maybePromptFundGoals() {
                 <input type="number" class="fund-goal-input" data-goal="${g.id}" min="0" step="0.01" placeholder="0">
             </span>
         </label>`).join('');
+    syncFundGoalsValidity();
     fundGoalsModal.classList.add('active');
 }
 function closeFundGoalsModal() { fundGoalsModal.classList.remove('active'); }
 
 document.getElementById('fund-goals-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    let any = false;
-    document.querySelectorAll('.fund-goal-input').forEach(inp => {
-        const amount = parseFloat(inp.value);
-        if (isNaN(amount) || amount <= 0) return;
-        const g = state.goals.find(x => x.id === inp.dataset.goal);
-        if (!g) return;
-        addGoalContribution(g, amount, todayISO(), 'Pay yourself first', true);
-        any = true;
-    });
-    if (any) { touchStreak(); saveData(); updateDashboard(); }
+    const form = e.target;
+    const entries = [...document.querySelectorAll('.fund-goal-input')]
+        .map(inp => ({ g: state.goals.find(x => x.id === inp.dataset.goal), amount: parseFloat(inp.value) }))
+        .filter(({ g, amount }) => g && amount > 0);
+    if (entries.length === 0) { closeFundGoalsModal(); return; }
+
+    const date = todayISO();
+    if (!form.classList.contains('reviewing')) {
+        const total = entries.reduce((sum, x) => sum + x.amount, 0);
+        enterMoneyReview(form, entries.length === 1
+            ? [
+                { label: 'Goal', value: entries[0].g.name },
+                { label: 'Amount', value: formatNaira(entries[0].amount), emphasis: true },
+                { label: 'Date', value: shortDate(date) },
+            ]
+            : [
+                ...entries.map(({ g, amount }) => ({ label: g.name, value: formatNaira(amount) })),
+                { label: 'Total', value: formatNaira(total), emphasis: true },
+                { label: 'Date', value: shortDate(date) },
+            ]);
+        return;
+    }
+    exitMoneyReview(form);
+    entries.forEach(({ g, amount }) => addGoalContribution(g, amount, date, 'Pay yourself first', true));
+    touchStreak();
+    saveData();
+    updateDashboard();
     closeFundGoalsModal();
 });
 
