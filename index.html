@@ -1021,6 +1021,48 @@
                         </div>
 
                         <!-- SLOT: reminders (online-reminders.js). A fourth .online-feature block for reminder notifications goes here. -->
+                        <div class="online-feature" id="reminders-feature">
+                            <div class="online-feature-head">
+                                <span class="option-icon text-primary"><i class="fa-solid fa-bell"></i></span>
+                                <div>
+                                    <h3>Reminders on this device <span class="online-status" id="reminders-status"></span></h3>
+                                    <p>Notifications when a bill is due or a loan is overdue, on the day or a few days before. <strong>Nothing is sent anywhere:</strong> the reminders are worked out and shown on this device. For reminders while Steady is closed, Android and Chrome users should install the app (<em>Add to Home screen</em>). iPhones only show them while Steady is open, and only once Steady has been added to the Home Screen.</p>
+                                </div>
+                            </div>
+                            <form class="online-feature-form" id="reminders-settings-form">
+                                <label class="online-toggle">
+                                    <input type="checkbox" id="reminders-enabled">
+                                    <span>Remind me about bills and loans on this device</span>
+                                </label>
+                                <p class="reminders-note" id="reminders-note" hidden></p>
+                                <div class="form-row-2">
+                                    <div class="form-group">
+                                        <label for="reminders-lead">Remind me</label>
+                                        <select id="reminders-lead">
+                                            <option value="0">On the day</option>
+                                            <option value="1">1 day before</option>
+                                            <option value="3">3 days before</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="reminders-hour">At</label>
+                                        <select id="reminders-hour">
+                                            <option value="8">8 am</option>
+                                            <option value="12">12 pm</option>
+                                            <option value="18">6 pm</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <label class="online-toggle">
+                                    <input type="checkbox" id="reminders-amounts" checked>
+                                    <span>Show amounts in notifications <span class="label-hint">(they can appear on your lock screen)</span></span>
+                                </label>
+                                <div class="online-feature-actions">
+                                    <button type="submit" class="btn btn-primary">Save</button>
+                                    <button type="button" class="btn-text" id="reminders-test">Send a test notification</button>
+                                </div>
+                            </form>
+                        </div>
                         <!-- END SLOT: reminders -->
                     </div>
                 </div>
