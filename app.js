@@ -533,6 +533,16 @@ function formatNaira(amount) {
     return nairaFormatter.format(amount);
 }
 
+const usdFormatter = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: 2
+});
+
+function formatMoney(amount, ccy) {
+    return ccy === 'USD' ? usdFormatter.format(amount) : formatNaira(amount);
+}
+
 // --- Dashboard Month Filter ---
 // 'YYYY-MM' string for the month shown on the dashboard, or null for the current month.
 let activeDashboardMonth = null;
@@ -1169,14 +1179,13 @@ window.editTransaction = function(id) {
     if (tx) openTxModal(tx);
 };
 
-window.deleteTransaction = function(id) {
-    if (confirm("Are you sure you want to delete this transaction?")) {
-        state.transactions = state.transactions.filter(t => t.id !== id);
-        saveData();
-        renderTransactionsList();
-        updateDashboard();
-        showToast("Transaction deleted successfully", "success");
-    }
+window.deleteTransaction = async function(id) {
+    if (!await confirmDialog({ message: "Are you sure you want to delete this transaction?" })) return;
+    state.transactions = state.transactions.filter(t => t.id !== id);
+    saveData();
+    renderTransactionsList();
+    updateDashboard();
+    showToast("Transaction deleted successfully", "success");
 };
 
 // --- Category Customizer Page & Modals ---
@@ -1237,15 +1246,15 @@ window.toggleCategoryPriority = function(id) {
     showToast(`${cat.name} marked as a ${cat.priority}`, 'success');
 };
 
-window.deleteCategory = function(id) {
+window.deleteCategory = async function(id) {
     const inUse = state.transactions.some(t => t.categoryId === id);
 
     if (inUse) {
-        alert("This category is currently linked to existing transactions. You must delete or re-categorize those transactions before removing this category.");
+        showToast("This category is linked to existing transactions. Delete or re-categorize those first.", "danger");
         return;
     }
 
-    if (!confirm("Are you sure you want to delete this category?")) return;
+    if (!await confirmDialog({ message: "Are you sure you want to delete this category?" })) return;
 
     if (state.budgets[id]) {
         delete state.budgets[id];
@@ -1345,14 +1354,13 @@ function renderBudgetsManager() {
     });
 }
 
-window.deleteBudgetLimit = function(catId) {
-    if (confirm("Are you sure you want to delete this category budget limit?")) {
-        delete state.budgets[catId];
-        saveData();
-        renderBudgetsManager();
-        updateDashboard();
-        showToast("Budget limit removed", "success");
-    }
+window.deleteBudgetLimit = async function(catId) {
+    if (!await confirmDialog({ message: "Are you sure you want to delete this category budget limit?" })) return;
+    delete state.budgets[catId];
+    saveData();
+    renderBudgetsManager();
+    updateDashboard();
+    showToast("Budget limit removed", "success");
 };
 
 document.getElementById('budget-form').addEventListener('submit', (e) => {
@@ -1567,18 +1575,23 @@ document.getElementById('import-file-input').addEventListener('change', (e) => {
                 switchToTab('dashboard');
                 populateDropdowns();
             } else {
-                alert("Invalid backup file format.");
+                showToast("Invalid backup file format.", "danger");
             }
         } catch (err) {
-            alert("Error parsing file. Ensure it is a valid budget database backup.");
+            showToast("Error parsing file. Ensure it is a valid budget database backup.", "danger");
         }
     };
     reader.readAsText(file);
     e.target.value = '';
 });
 
-document.getElementById('btn-reset-data').addEventListener('click', () => {
-    if (confirm("CAUTION: This permanently deletes ALL your data — transactions, categories, budgets, accounts, transfers, income sources, bills, quick-adds, debts, goals, investments and reviews. Do you wish to proceed?")) {
+document.getElementById('btn-reset-data').addEventListener('click', async () => {
+    const ok = await confirmDialog({
+        title: "Clear all data?",
+        message: "This permanently deletes ALL your data — transactions, categories, budgets, accounts, transfers, income sources, bills, quick-adds, debts, goals, investments and reviews. This cannot be undone.",
+        confirmLabel: "Clear All Data"
+    });
+    if (ok) {
         localStorage.removeItem('96orge_budget_state');
         state = {
             transactions: [],
@@ -1683,6 +1696,142 @@ function escapeHtml(text) {
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#039;");
+}
+
+// --- Branded confirmation dialog (replaces native confirm() for destructive actions) ---
+const confirmModal = document.getElementById('confirm-modal');
+const confirmModalTitle = document.getElementById('confirm-modal-title');
+const confirmModalMessage = document.getElementById('confirm-modal-message');
+const confirmModalCheckboxRow = document.getElementById('confirm-modal-checkbox-row');
+const confirmModalCheckbox = document.getElementById('confirm-modal-checkbox');
+const confirmModalCheckboxLabel = document.getElementById('confirm-modal-checkbox-label');
+const confirmModalOkBtn = document.getElementById('btn-confirm-modal-ok');
+const confirmModalCancelBtn = document.getElementById('btn-confirm-modal-cancel');
+const confirmModalCloseBtn = document.getElementById('btn-confirm-modal-close');
+
+// Resolves to `true`/`false`, or to `{ confirmed, checked }` when `checkboxLabel` is used
+// (e.g. "also delete the N linked transactions" alongside the main delete decision).
+function confirmDialog({ title = 'Are you sure?', message, confirmLabel = 'Delete', checkboxLabel = null, checkboxDefault = false } = {}) {
+    return new Promise((resolve) => {
+        confirmModalTitle.textContent = title;
+        confirmModalMessage.textContent = message;
+        confirmModalOkBtn.textContent = confirmLabel;
+
+        confirmModalCheckboxRow.hidden = !checkboxLabel;
+        if (checkboxLabel) {
+            confirmModalCheckboxLabel.textContent = checkboxLabel;
+            confirmModalCheckbox.checked = checkboxDefault;
+        }
+
+        function finish(confirmed) {
+            confirmModal.classList.remove('active');
+            confirmModalOkBtn.removeEventListener('click', onOk);
+            confirmModalCancelBtn.removeEventListener('click', onCancel);
+            confirmModalCloseBtn.removeEventListener('click', onCancel);
+            resolve(checkboxLabel ? { confirmed, checked: confirmed && confirmModalCheckbox.checked } : confirmed);
+        }
+        function onOk() { finish(true); }
+        function onCancel() { finish(false); }
+
+        confirmModalOkBtn.addEventListener('click', onOk);
+        confirmModalCancelBtn.addEventListener('click', onCancel);
+        confirmModalCloseBtn.addEventListener('click', onCancel);
+        confirmModal.classList.add('active');
+    });
+}
+
+// --- Inline form validity guard: disables a modal's primary button until its
+// required fields are filled, and shows why inline, instead of letting the user
+// submit and only then finding out via a toast. ---
+function refreshFormValidity(form) {
+    const submitBtn = form.querySelector('.modal-actions button[type="submit"]');
+    if (!submitBtn) return;
+
+    let hint = form.querySelector('.form-validity-hint');
+    if (!hint) {
+        hint = document.createElement('p');
+        hint.className = 'form-validity-hint';
+        hint.setAttribute('aria-live', 'polite');
+        hint.innerHTML = '<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><span></span>';
+        // Inside the footer, so the reason stays next to the disabled button even when the footer is sticky.
+        form.querySelector('.modal-actions').prepend(hint);
+    }
+
+    const valid = form.checkValidity();
+    submitBtn.disabled = !valid;
+    hint.classList.toggle('visible', !valid);
+    if (!valid) {
+        const invalidField = form.querySelector(':invalid');
+        hint.querySelector('span').textContent = invalidField?.validationMessage || 'Fill in all required fields to continue.';
+    }
+}
+
+function initFormValidityGuards() {
+    document.querySelectorAll('.modal-overlay form').forEach(refreshFormValidity);
+
+    document.addEventListener('input', (e) => {
+        const form = e.target.closest('.modal-overlay form');
+        if (form) refreshFormValidity(form);
+    });
+    document.addEventListener('change', (e) => {
+        const form = e.target.closest('.modal-overlay form');
+        if (form) refreshFormValidity(form);
+    });
+
+    // Forms are populated by JS right as their modal opens, so re-check validity
+    // at that moment too (not just on the user's next keystroke).
+    document.querySelectorAll('.modal-overlay').forEach((overlay) => {
+        const form = overlay.querySelector('form');
+        if (!form) return;
+        new MutationObserver(() => {
+            if (overlay.classList.contains('active')) refreshFormValidity(form);
+        }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+    });
+}
+initFormValidityGuards();
+
+// --- Money-movement review step: shows a read-only summary (amount, recipient,
+// date) before the final confirming click, instead of saving on the first
+// click (button-hierarchy skill's finance rules). ---
+function enterMoneyReview(form, rows) {
+    let panel = form.querySelector('.review-panel');
+    if (!panel) {
+        panel = document.createElement('div');
+        panel.className = 'review-panel';
+        form.querySelector('.modal-actions').insertAdjacentElement('beforebegin', panel);
+    }
+    panel.innerHTML = rows.map(r => `
+        <div class="review-row${r.emphasis ? ' review-row-emphasis' : ''}">
+            <span class="review-row-label">${escapeHtml(r.label)}</span>
+            <span class="review-row-value">${escapeHtml(r.value)}</span>
+        </div>
+    `).join('') + '<button type="button" class="btn btn-text review-back-btn">Edit details</button>';
+    panel.querySelector('.review-back-btn').addEventListener('click', () => exitMoneyReview(form));
+
+    Array.from(form.children).forEach((child) => {
+        if (child === panel || child.classList.contains('modal-actions') || child.hidden) return;
+        child.hidden = true;
+        child.dataset.reviewHidden = '1';
+    });
+    panel.hidden = false;
+    form.classList.add('reviewing');
+
+    const submitBtn = form.querySelector('.modal-actions button[type="submit"]');
+    submitBtn.dataset.defaultLabel = submitBtn.dataset.defaultLabel || submitBtn.textContent;
+    submitBtn.textContent = submitBtn.dataset.confirmLabel || 'Confirm';
+}
+
+function exitMoneyReview(form) {
+    const panel = form.querySelector('.review-panel');
+    form.querySelectorAll(':scope > [data-review-hidden]').forEach((child) => {
+        child.hidden = false;
+        delete child.dataset.reviewHidden;
+    });
+    if (panel) panel.hidden = true;
+    form.classList.remove('reviewing');
+    const submitBtn = form.querySelector('.modal-actions button[type="submit"]');
+    if (submitBtn?.dataset.defaultLabel) submitBtn.textContent = submitBtn.dataset.defaultLabel;
+    refreshFormValidity(form);
 }
 
 // ============================================================================
@@ -2003,8 +2152,8 @@ document.getElementById('income-source-form').addEventListener('submit', (e) => 
     showToast('Income source saved', 'success');
 });
 
-window.deleteIncomeSource = function(id) {
-    if (!confirm('Delete this income source? Payments already logged as transactions stay.')) return;
+window.deleteIncomeSource = async function(id) {
+    if (!await confirmDialog({ message: 'Delete this income source? Payments already logged as transactions stay.' })) return;
     state.incomeSources = state.incomeSources.filter(s => s.id !== id);
     saveData();
     renderIncomeView();
@@ -2072,8 +2221,8 @@ window.logRecurringExpense = function(id) {
     showToast(`${b.name}: ${formatNaira(b.amount)} logged`, 'success');
 };
 
-window.deleteRecurringExpense = function(id) {
-    if (!confirm('Delete this bill? Payments already logged as transactions stay.')) return;
+window.deleteRecurringExpense = async function(id) {
+    if (!await confirmDialog({ message: 'Delete this bill? Payments already logged as transactions stay.' })) return;
     state.recurringExpenses = state.recurringExpenses.filter(b => b.id !== id);
     saveData();
     renderIncomeView();
@@ -2151,6 +2300,7 @@ function openLogPaymentModal(id) {
     const src = state.incomeSources.find(s => s.id === id);
     if (!src) return;
     payingSourceId = id;
+    exitMoneyReview(document.getElementById('log-payment-form'));
     document.getElementById('log-payment-title').textContent = `Log payment — ${src.name}`;
     document.getElementById('pay-amount').value = src.amount;
     document.getElementById('pay-date').value = todayISO();
@@ -2168,6 +2318,7 @@ function closeLogPaymentModal() {
 
 document.getElementById('log-payment-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    const form = e.target;
     const src = state.incomeSources.find(s => s.id === payingSourceId);
     if (!src) return;
     const amount = parseFloat(document.getElementById('pay-amount').value);
@@ -2179,6 +2330,16 @@ document.getElementById('log-payment-form').addEventListener('submit', (e) => {
         showToast('Enter a valid amount and date', 'danger');
         return;
     }
+
+    if (!form.classList.contains('reviewing')) {
+        enterMoneyReview(form, [
+            { label: 'Source', value: src.name },
+            { label: 'Amount', value: formatNaira(amount), emphasis: true },
+            { label: 'Date', value: shortDate(date) },
+        ]);
+        return;
+    }
+    exitMoneyReview(form);
 
     state.transactions.push({
         id: makeId('tx'), title: src.name, type: 'income', amount,
@@ -2252,11 +2413,15 @@ function renderQuickAddsManager() {
         row.className = 'quick-add-row';
         row.innerHTML = `
             <span class="quick-add-row-icon" style="background:${cat.color}15;color:${cat.color}"><i class="${qa.icon || cat.icon}"></i></span>
-            <span class="quick-add-row-label">${escapeHtml(qa.label)}</span>
-            <span class="quick-add-row-meta">${qa.type === 'income' ? 'Income' : 'Expense'} &bull; ${escapeHtml(cat.name)}</span>
-            <span class="quick-add-row-amount">${formatNaira(qa.amount)}</span>
-            <button class="btn-action btn-action-edit" onclick="openQuickAddModal('${qa.id}')" title="Edit"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn-action btn-action-delete" onclick="deleteQuickAdd('${qa.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+            <span class="quick-add-row-title">
+                <span class="quick-add-row-label">${escapeHtml(qa.label)}</span>
+                <span class="quick-add-row-meta">${qa.type === 'income' ? 'Income' : 'Expense'} &bull; ${escapeHtml(cat.name)}</span>
+            </span>
+            <span class="quick-add-row-end">
+                <span class="quick-add-row-amount">${formatNaira(qa.amount)}</span>
+                <button class="btn-action btn-action-edit" onclick="openQuickAddModal('${qa.id}')" title="Edit"><i class="fa-solid fa-pen"></i></button>
+                <button class="btn-action btn-action-delete" onclick="deleteQuickAdd('${qa.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+            </span>
         `;
         box.appendChild(row);
     });
@@ -2322,7 +2487,8 @@ document.getElementById('quick-add-form').addEventListener('submit', (e) => {
     showToast('Quick add saved', 'success');
 });
 
-window.deleteQuickAdd = function(id) {
+window.deleteQuickAdd = async function(id) {
+    if (!await confirmDialog({ message: 'Delete this quick add button?' })) return;
     state.quickAdds = state.quickAdds.filter(q => q.id !== id);
     saveData();
     renderQuickAddsManager();
@@ -2643,14 +2809,21 @@ document.getElementById('debt-form').addEventListener('submit', (e) => {
     showToast('Debt saved', 'success');
 });
 
-window.deleteDebt = function(id) {
+window.deleteDebt = async function(id) {
     const d = state.debts.find(x => x.id === id);
     if (!d) return;
     const linked = d.payments.filter(p => p.txId).map(p => p.txId);
     let removeTx = false;
     if (linked.length) {
-        removeTx = confirm(`This debt has ${linked.length} linked transaction(s).\nOK = also delete them, Cancel = keep them.`);
-    } else if (!confirm('Delete this debt?')) {
+        const result = await confirmDialog({
+            title: 'Delete this debt?',
+            message: `This debt has ${linked.length} linked transaction(s).`,
+            confirmLabel: 'Delete Debt',
+            checkboxLabel: `Also delete the ${linked.length} linked transaction(s)`
+        });
+        if (!result.confirmed) return;
+        removeTx = result.checked;
+    } else if (!await confirmDialog({ message: 'Delete this debt?' })) {
         return;
     }
     if (removeTx) state.transactions = state.transactions.filter(t => !linked.includes(t.id));
@@ -2678,6 +2851,7 @@ function openDebtPaymentModal(id) {
     const d = state.debts.find(x => x.id === id);
     if (!d) return;
     payingDebtId = id;
+    exitMoneyReview(document.getElementById('debt-payment-form'));
     const rem = debtRemaining(d);
     document.getElementById('debt-payment-title').textContent = `Record payment — ${d.name}`;
     document.getElementById('dp-amount').value = rem > 0 ? rem : '';
@@ -2700,6 +2874,7 @@ function closeDebtPaymentModal() {
 
 document.getElementById('debt-payment-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    const form = e.target;
     const d = state.debts.find(x => x.id === payingDebtId);
     if (!d) return;
     const amount = parseFloat(document.getElementById('dp-amount').value);
@@ -2712,6 +2887,17 @@ document.getElementById('debt-payment-form').addEventListener('submit', (e) => {
         showToast('Enter a valid amount and date', 'danger');
         return;
     }
+
+    if (!form.classList.contains('reviewing')) {
+        enterMoneyReview(form, [
+            { label: 'Debt', value: d.name },
+            ...(d.counterparty ? [{ label: 'With', value: d.counterparty }] : []),
+            { label: 'Amount', value: formatNaira(amount), emphasis: true },
+            { label: 'Date', value: shortDate(date) },
+        ]);
+        return;
+    }
+    exitMoneyReview(form);
 
     let txId = null;
     if (logTx) {
@@ -2883,7 +3069,7 @@ function renderGoalsWidget() {
     box.innerHTML =
         (active.length ? active : state.goals.slice(0, 3)).map(g => `
             <div class="goal-mini">
-                <div class="goal-mini-row"><span>${escapeHtml(g.name)}</span><span>${formatNaira(g.savedAmount)} / ${formatNaira(g.targetAmount)}</span></div>
+                <div class="goal-mini-row"><span>${escapeHtml(g.name)}</span><span class="goal-mini-amount">${formatNaira(g.savedAmount)} <span class="goal-mini-target">/ ${formatNaira(g.targetAmount)}</span></span></div>
                 <div class="budget-progress-track"><div class="budget-progress-bar progress-safe" style="width:${goalProgress(g)}%"></div></div>
             </div>`).join('') +
         `<div class="goal-mini-total">Saved ${formatNaira(totalSaved)} of ${formatNaira(totalTarget)} across ${state.goals.length} goal${state.goals.length > 1 ? 's' : ''}</div>`;
@@ -2920,6 +3106,7 @@ function goalCard(g) {
         ? g.contributions.slice().sort((a, b) => new Date(b.date) - new Date(a.date)).map(c =>
             `<li><span>${shortDate(c.date)}</span><span>${formatNaira(c.amount)}</span><span class="debt-hist-note">${escapeHtml(c.note || '')}</span></li>`).join('')
         : '<li class="subtle">No contributions yet.</li>';
+    const note = reached ? 'Reached!' : (monthly ? `${formatNaira(monthly)}/month to hit target` : '');
     const card = document.createElement('div');
     card.className = 'goal-card glass-card' + (reached ? ' is-settled' : '');
     card.innerHTML = `
@@ -2932,7 +3119,11 @@ function goalCard(g) {
             <span class="goal-card-pct">${pct}%</span>
         </div>
         <div class="budget-progress-track"><div class="budget-progress-bar ${reached ? 'progress-safe' : 'progress-warning'}" style="width:${pct}%"></div></div>
-        <div class="goal-card-sub">${formatNaira(g.savedAmount)} of ${formatNaira(g.targetAmount)}${!reached && monthly ? ` &bull; ${formatNaira(monthly)}/month to hit target` : ''}${reached ? ' &bull; reached!' : ''}</div>
+        <div class="goal-card-amounts">
+            <span class="goal-card-saved">${formatNaira(g.savedAmount)}</span>
+            <span class="goal-card-target">of ${formatNaira(g.targetAmount)}</span>
+        </div>
+        ${note ? `<div class="goal-card-sub">${note}</div>` : ''}
         <details class="debt-history"><summary>Contributions (${g.contributions.length})</summary><ul>${history}</ul></details>
         <div class="debt-card-actions">
             <button class="btn btn-primary btn-sm" onclick="openContributeModal('${g.id}')"><i class="fa-solid fa-plus"></i> Contribute</button>
@@ -2987,8 +3178,8 @@ document.getElementById('goal-form').addEventListener('submit', (e) => {
     showToast('Goal saved', 'success');
 });
 
-window.deleteGoal = function(id) {
-    if (!confirm('Delete this goal? Contributions already logged as transactions stay.')) return;
+window.deleteGoal = async function(id) {
+    if (!await confirmDialog({ message: 'Delete this goal? Contributions already logged as transactions stay.' })) return;
     state.goals = state.goals.filter(g => g.id !== id);
     saveData();
     renderGoalsView();
@@ -3019,6 +3210,7 @@ function openContributeModal(id) {
     const g = state.goals.find(x => x.id === id);
     if (!g) return;
     contributingGoalId = id;
+    exitMoneyReview(document.getElementById('contribute-form'));
     document.getElementById('contribute-title').textContent = `Contribute — ${g.name}`;
     document.getElementById('contribute-amount').value = '';
     document.getElementById('contribute-date').value = todayISO();
@@ -3033,6 +3225,7 @@ function closeContributeModal() { contributeModal.classList.remove('active'); co
 
 document.getElementById('contribute-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    const form = e.target;
     const g = state.goals.find(x => x.id === contributingGoalId);
     if (!g) return;
     const amount = parseFloat(document.getElementById('contribute-amount').value);
@@ -3041,6 +3234,15 @@ document.getElementById('contribute-form').addEventListener('submit', (e) => {
     const logTx = document.getElementById('contribute-log-tx').checked;
     const accountId = document.getElementById('contribute-account').value || null;
     if (isNaN(amount) || amount <= 0 || !date) { showToast('Enter a valid amount and date', 'danger'); return; }
+    if (!form.classList.contains('reviewing')) {
+        enterMoneyReview(form, [
+            { label: 'Goal', value: g.name },
+            { label: 'Amount', value: formatNaira(amount), emphasis: true },
+            { label: 'Date', value: shortDate(date) },
+        ]);
+        return;
+    }
+    exitMoneyReview(form);
     addGoalContribution(g, amount, date, note, logTx, accountId);
     touchStreak();
     saveData();
@@ -3053,9 +3255,19 @@ document.getElementById('contribute-form').addEventListener('submit', (e) => {
 // --- Pay yourself first ---
 const fundGoalsModal = document.getElementById('fund-goals-modal');
 
+// The guard in initFormValidityGuards only sees native validity, so "at least one
+// amount" is expressed as a custom validity message on the first input.
+function syncFundGoalsValidity() {
+    const inputs = [...document.querySelectorAll('.fund-goal-input')];
+    const anyAmount = inputs.some(inp => parseFloat(inp.value) > 0);
+    inputs[0]?.setCustomValidity(anyAmount ? '' : 'Enter an amount for at least one goal, or choose “Not now”.');
+}
+document.getElementById('fund-goals-form').addEventListener('input', syncFundGoalsValidity);
+
 function maybePromptFundGoals() {
     const active = state.goals.filter(g => g.status === 'active');
     if (active.length === 0 || !fundGoalsModal) return;
+    exitMoneyReview(document.getElementById('fund-goals-form'));
     document.getElementById('fund-goals-list').innerHTML = active.map(g => `
         <label class="fund-goal-row">
             <span class="fund-goal-name">${escapeHtml(g.name)}</span>
@@ -3065,22 +3277,40 @@ function maybePromptFundGoals() {
                 <input type="number" class="fund-goal-input" data-goal="${g.id}" min="0" step="0.01" placeholder="0">
             </span>
         </label>`).join('');
+    syncFundGoalsValidity();
     fundGoalsModal.classList.add('active');
 }
 function closeFundGoalsModal() { fundGoalsModal.classList.remove('active'); }
 
 document.getElementById('fund-goals-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    let any = false;
-    document.querySelectorAll('.fund-goal-input').forEach(inp => {
-        const amount = parseFloat(inp.value);
-        if (isNaN(amount) || amount <= 0) return;
-        const g = state.goals.find(x => x.id === inp.dataset.goal);
-        if (!g) return;
-        addGoalContribution(g, amount, todayISO(), 'Pay yourself first', true);
-        any = true;
-    });
-    if (any) { touchStreak(); saveData(); updateDashboard(); }
+    const form = e.target;
+    const entries = [...document.querySelectorAll('.fund-goal-input')]
+        .map(inp => ({ g: state.goals.find(x => x.id === inp.dataset.goal), amount: parseFloat(inp.value) }))
+        .filter(({ g, amount }) => g && amount > 0);
+    if (entries.length === 0) { closeFundGoalsModal(); return; }
+
+    const date = todayISO();
+    if (!form.classList.contains('reviewing')) {
+        const total = entries.reduce((sum, x) => sum + x.amount, 0);
+        enterMoneyReview(form, entries.length === 1
+            ? [
+                { label: 'Goal', value: entries[0].g.name },
+                { label: 'Amount', value: formatNaira(entries[0].amount), emphasis: true },
+                { label: 'Date', value: shortDate(date) },
+            ]
+            : [
+                ...entries.map(({ g, amount }) => ({ label: g.name, value: formatNaira(amount) })),
+                { label: 'Total', value: formatNaira(total), emphasis: true },
+                { label: 'Date', value: shortDate(date) },
+            ]);
+        return;
+    }
+    exitMoneyReview(form);
+    entries.forEach(({ g, amount }) => addGoalContribution(g, amount, date, 'Pay yourself first', true));
+    touchStreak();
+    saveData();
+    updateDashboard();
     closeFundGoalsModal();
 });
 
@@ -3320,8 +3550,8 @@ document.getElementById('holding-form').addEventListener('submit', (e) => {
     showToast('Holding saved', 'success');
 });
 
-window.deleteHolding = function(id) {
-    if (!confirm('Delete this holding and its recorded activity? Cash transactions already logged stay.')) return;
+window.deleteHolding = async function(id) {
+    if (!await confirmDialog({ message: 'Delete this holding and its recorded activity? Cash transactions already logged stay.' })) return;
     state.investments.holdings = state.investments.holdings.filter(h => h.id !== id);
     state.investments.activity = state.investments.activity.filter(a => a.holdingId !== id);
     saveData();
@@ -3357,6 +3587,7 @@ function openActivityModal(holdingId, type) {
     const h = state.investments.holdings.find(x => x.id === holdingId);
     if (!h) return;
     activityHoldingId = holdingId;
+    exitMoneyReview(document.getElementById('activity-form'));
     document.getElementById('activity-modal-title').textContent =
         `${type[0].toUpperCase() + type.slice(1)} — ${h.name}`;
     document.querySelector(`input[name="activity-type"][value="${type}"]`).checked = true;
@@ -3387,6 +3618,7 @@ document.querySelectorAll('input[name="activity-type"]').forEach(r => r.addEvent
 
 document.getElementById('activity-form').addEventListener('submit', (e) => {
     e.preventDefault();
+    const form = e.target;
     const h = state.investments.holdings.find(x => x.id === activityHoldingId);
     if (!h) return;
     const type = document.querySelector('input[name="activity-type"]:checked').value;
@@ -3402,6 +3634,22 @@ document.getElementById('activity-form').addEventListener('submit', (e) => {
     if (!date || isNaN(amount) || amount <= 0) { showToast('Enter a valid amount and date', 'danger'); return; }
     if (type !== 'dividend' && units <= 0) { showToast('Enter the number of units', 'danger'); return; }
     if (type === 'sell' && units > h.units) { showToast(`You only hold ${h.units} units`, 'danger'); return; }
+
+    if (!form.classList.contains('reviewing')) {
+        enterMoneyReview(form, [
+            { label: 'Holding', value: h.name },
+            { label: 'Action', value: type[0].toUpperCase() + type.slice(1) },
+            ...(type !== 'dividend' ? [
+                { label: 'Units', value: String(units) },
+                { label: 'Price / Unit', value: formatMoney(price, h.currency) },
+            ] : []),
+            ...(fee > 0 ? [{ label: 'Fee', value: formatMoney(fee, h.currency) }] : []),
+            { label: 'Total Amount', value: formatMoney(amount, h.currency), emphasis: true },
+            { label: 'Date', value: shortDate(date) },
+        ]);
+        return;
+    }
+    exitMoneyReview(form);
 
     let realizedPL = 0;
     if (type === 'buy') {
@@ -3593,12 +3841,12 @@ window.setPrimaryAccount = function(id) {
     showToast('Primary account updated', 'success');
 };
 
-window.deleteAccount = function(id) {
+window.deleteAccount = async function(id) {
     const linked = state.transactions.filter(t => t.accountId === id).length;
     if (linked > 0) {
-        if (!confirm(`${linked} transaction(s) are assigned to this account. Deleting it leaves them unassigned (amounts untouched). Continue?`)) return;
+        if (!await confirmDialog({ message: `${linked} transaction(s) are assigned to this account. Deleting it leaves them unassigned (amounts untouched). Continue?` })) return;
         state.transactions.forEach(t => { if (t.accountId === id) t.accountId = null; });
-    } else if (!confirm('Delete this account?')) {
+    } else if (!await confirmDialog({ message: 'Delete this account?' })) {
         return;
     }
     state.accounts = state.accounts.filter(a => a.id !== id);
@@ -3662,6 +3910,7 @@ function openTransferModal() {
         showToast('Add at least two accounts before transferring funds', 'danger');
         return;
     }
+    exitMoneyReview(document.getElementById('transfer-form'));
     const fromSelect = document.getElementById('transfer-from');
     const toSelect = document.getElementById('transfer-to');
     const optionsHtml = eligible.map(a => `<option value="${a.id}">${escapeHtml(a.name)}</option>`).join('');
@@ -3680,8 +3929,11 @@ document.getElementById('btn-transfer-funds').addEventListener('click', openTran
 
 document.getElementById('transfer-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const fromAccountId = document.getElementById('transfer-from').value;
-    const toAccountId = document.getElementById('transfer-to').value;
+    const form = e.target;
+    const fromSelect = document.getElementById('transfer-from');
+    const toSelect = document.getElementById('transfer-to');
+    const fromAccountId = fromSelect.value;
+    const toAccountId = toSelect.value;
     const amount = parseFloat(document.getElementById('transfer-amount').value);
     const date = document.getElementById('transfer-date').value;
     const notes = document.getElementById('transfer-notes').value.trim();
@@ -3693,6 +3945,16 @@ document.getElementById('transfer-form').addEventListener('submit', (e) => {
         showToast('Enter a valid amount and date', 'danger');
         return;
     }
+    if (!form.classList.contains('reviewing')) {
+        enterMoneyReview(form, [
+            { label: 'From', value: fromSelect.selectedOptions[0].text },
+            { label: 'To', value: toSelect.selectedOptions[0].text },
+            { label: 'Amount', value: formatNaira(amount), emphasis: true },
+            { label: 'Date', value: shortDate(date) },
+        ]);
+        return;
+    }
+    exitMoneyReview(form);
     state.transfers.push({ id: makeId('xfer'), fromAccountId, toAccountId, amount, date, notes });
     touchStreak();
     saveData();
@@ -3702,8 +3964,8 @@ document.getElementById('transfer-form').addEventListener('submit', (e) => {
     showToast('Funds transferred', 'success');
 });
 
-window.deleteTransfer = function(id) {
-    if (!confirm('Delete this transfer? Both account balances will be adjusted back.')) return;
+window.deleteTransfer = async function(id) {
+    if (!await confirmDialog({ message: 'Delete this transfer? Both account balances will be adjusted back.' })) return;
     state.transfers = state.transfers.filter(t => t.id !== id);
     saveData();
     renderNetWorthView();
