@@ -142,20 +142,25 @@ async function checkReminders(now) {
   }
   if (appInFront) return { shown: [], summarised: [], waiting: due.map((it) => it.id), reason: due.length ? 'app-in-front' : 'nothing-due' };
 
-  due.sort((a, b) => b.fireAt - a.fireAt); // the most recent first
-  const single = due.slice(0, MAX_SINGLE_REMINDERS);
-  const rest = due.slice(MAX_SINGLE_REMINDERS);
+  // The most recent first, and one per tag (one bill payment, one loan): a newer
+  // reminder about the same thing replaces the older one. All of them stay marked.
+  const tagOf = (it) => (typeof it.tag === 'string' && it.tag ? it.tag : it.id);
+  const seen = new Set();
+  const latest = due.slice().sort((a, b) => b.fireAt - a.fireAt)
+    .filter((it) => !seen.has(tagOf(it)) && seen.add(tagOf(it)));
+  const single = latest.slice(0, MAX_SINGLE_REMINDERS);
+  const rest = latest.slice(MAX_SINGLE_REMINDERS);
   const show = (title, options) => self.registration
     .showNotification(title, { icon: 'icons/icon-192.png', lang: 'en', ...options })
     .catch((err) => console.warn('Could not show a reminder:', err));
   await Promise.all(single.map((it) => show(String(it.title), {
-    body: String(it.body || ''), tag: it.id, timestamp: it.fireAt, data: { tab: it.tab || 'dashboard' }
+    body: String(it.body || ''), tag: tagOf(it), renotify: true, timestamp: it.fireAt, data: { tab: it.tab || 'dashboard' }
   })));
   if (rest.length) {
     const tabs = new Set(rest.map((it) => it.tab || 'dashboard'));
     await show(`${rest.length} more ${rest.length === 1 ? 'bill or loan needs' : 'bills and loans need'} attention`, {
       body: 'Open Steady to see them all.', tag: 'steady-reminders-more',
-      data: { tab: tabs.size === 1 ? [...tabs][0] : 'dashboard' }
+      data: { tab: tabs.size === 1 ? [...tabs][0] : 'dashboard', tags: rest.map(tagOf) } // the page closes it once these are dealt with
     });
   }
   return { shown: single.map((it) => it.id), summarised: rest.map((it) => it.id), waiting: [], reason: due.length ? 'shown' : 'nothing-due' };

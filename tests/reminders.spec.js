@@ -41,6 +41,8 @@ test.describe('the reminder schedule', () => {
             ['bill:b1:2026-09-16:overdue', '2026-09-17 08', 'DSTV is overdue', 'income'],
         ]);
         expect(first[1].body).toBe('₦9,000.00. Tap to log it once paid.');
+        // All three are about the same payment, so each replaces the last in the tray.
+        expect([...new Set(first.map((it) => it.tag))]).toEqual(['bill:b1:2026-09-16']);
         // The "due tomorrow" reminder stops mattering once the due-day one fires.
         expect(first[0].until).toBe(first[1].fireAt);
         // Monthly occurrences up to 90 days ahead (16 Oct, 16 Nov; 16 Dec is too far).
@@ -80,6 +82,11 @@ test.describe('the reminder schedule', () => {
             bill({ id: 'ancient', startDate: '2026-06-01', cadence: 'weekly', endDate: '2026-07-01' }),
         ], debts: [] });
         expect(items).toEqual([]);
+        // Never logged since long ago: the old ones are too old to mention, but
+        // the coming ones are still reminded about (no matter how far back it started).
+        const forgotten = await schedule(page, { recurringExpenses: [bill({ id: 'old', cadence: 'weekly', startDate: '2020-01-06' })], debts: [] });
+        expect(forgotten.filter((it) => it.id.endsWith(':due')).length).toBeGreaterThanOrEqual(12);
+        expect(forgotten[0].when.slice(0, 10) >= '2026-09-15').toBe(true);
         // A bill that ends part-way stops at its end date.
         const ending = await schedule(page, { recurringExpenses: [bill({ endDate: '2026-10-31' })], debts: [] });
         expect(ending.filter((it) => it.id.endsWith(':due')).map((it) => it.when)).toEqual(['2026-09-16 08', '2026-10-16 08']);
@@ -111,6 +118,8 @@ test.describe('the reminder schedule', () => {
         expect(overdue.map((it) => it.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => `debt:d1:2026-09-20:iOwe:${n}`));
         expect(overdue.map((it) => it.when.slice(0, 10))).toEqual(['2026-09-21', '2026-09-28', '2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26', '2026-11-02', '2026-11-09']);
         expect([...new Set(overdue.map((it) => it.title))]).toEqual(['Your loan from Chidi is overdue']);
+        // One loan, one tag: each weekly nudge replaces last week's in the tray.
+        expect([...new Set(items.map((it) => it.tag))]).toEqual(['debt:d1:2026-09-20:iOwe']);
 
         // Settled, fully repaid, or without a due date: nothing.
         expect(await schedule(page, { recurringExpenses: [], debts: [
@@ -179,7 +188,7 @@ test('settings: turning reminders on saves them on this device and writes the sc
     const titles = stored.items.map((it) => it.title);
     expect(titles).toEqual(expect.arrayContaining(['DSTV is due today', "Tunde's repayment is overdue", 'Your loan from Chinedu Okafor is due today']));
     // Only what a notification needs is stored.
-    expect(stored.items.every((it) => Object.keys(it).every((k) => ['id', 'fireAt', 'until', 'title', 'body', 'tab'].includes(k)))).toBe(true);
+    expect(stored.items.every((it) => Object.keys(it).every((k) => ['id', 'tag', 'fireAt', 'until', 'title', 'body', 'tab'].includes(k)))).toBe(true);
 
     // Change the options and save.
     await page.locator('#reminders-lead').selectOption('3');
@@ -233,15 +242,38 @@ test('settings: the block fits a phone screen and says nothing is sent anywhere'
     await expect(page.locator('#reminders-test')).toHaveClass(/btn-text/);
 });
 
-test('settings: without permission reminders stay off', async ({ page }) => {
+test('settings: without permission reminders stay off and say how to allow them', async ({ page }) => {
     await openApp(page, RICH_STATE);
     await goToTab(page, 'settings');
-    // Playwright dismisses permission prompts it hasn't been told to grant.
+    // Playwright dismisses permission prompts it hasn't been told to grant: the browser answers 'denied'.
     await page.locator('#reminders-enabled').click();
     await expect(page.locator('#reminders-enabled')).not.toBeChecked();
-    await expect(page.locator('.toast').last()).toContainText(/permission|blocked/i);
+    await expect(page.locator('.toast').last()).toContainText('Notifications are blocked for this site');
     expect(await page.evaluate(() => (JSON.parse(localStorage.getItem('steady_connections')).reminders || {}).enabled)).toBeFalsy();
-    await expect(page.locator('#reminders-status')).toHaveText(/Off|Blocked/);
+    await expect(page.locator('#reminders-status')).toHaveText('Blocked');
+    await expect(page.locator('#reminders-status')).not.toHaveClass(/is-on/);
+    await expect(page.locator('#reminders-note')).toBeVisible();
+    await expect(page.locator('#reminders-note')).toContainText('Site settings');
+
+    // The test button explains rather than failing quietly.
+    await page.locator('.toast').evaluateAll((els) => els.forEach((el) => el.remove()));
+    await page.locator('#reminders-test').click();
+    await expect(page.locator('.toast').last()).toContainText('Notifications are blocked for this site');
+    await expect(page.locator('#reminders-test')).toBeEnabled();
+});
+
+test('settings: a browser without notifications says so and hides the controls', async ({ page }) => {
+    await page.addInitScript(() => { delete window.Notification; });
+    const errors = trackPageErrors(page);
+    await openApp(page, RICH_STATE);
+    await goToTab(page, 'settings');
+    await expect(page.locator('#reminders-status')).toHaveText('Not supported');
+    await expect(page.locator('#reminders-note')).toBeVisible();
+    await expect(page.locator('#reminders-note')).toContainText('add Steady to the Home Screen');
+    await expect(page.locator('#reminders-enabled')).toBeHidden();
+    await expect(page.locator('#reminders-lead')).toBeHidden();
+    await expect(page.locator('#reminders-test')).toBeHidden();
+    expect(errors).toEqual([]);
 });
 
 test('a ?tab= link from a notification opens that page and tidies the address', async ({ page }) => {
@@ -269,10 +301,14 @@ test('a message from the service worker switches to the right page', async ({ pa
 test.describe('the service worker', () => {
     test.skip(({ isMobile }) => isMobile, 'runs once');
     test.use({ serviceWorkers: 'allow' });
+    // Starting a service worker and showing notifications is slow on a busy machine.
+    test.describe.configure({ timeout: 90000 });
 
     // The page's clock is frozen, the worker's isn't: every check passes `now`.
     const check = (page, now) => page.evaluate((now) => window.steadyReminders.checkNow(now), now);
     const shownTitles = (page) => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title).sort());
+    const shownTags = (page) => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.tag).sort());
+    const withReminders = { connections: { fxAuto: false, reminders: ON } };
     // Another tab in front, so Steady is no longer the focused window.
     async function leaveSteady(context) {
         const other = await context.newPage();
@@ -302,7 +338,7 @@ test.describe('the service worker', () => {
         const away = await check(page, nextMorning);
         expect(away).toMatchObject({ reason: 'shown', shown: ['bill:b1:2026-09-16:due'] });
         const notes = await page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag, data: n.data })));
-        expect(notes).toEqual([{ title: 'DSTV is due today', body: '₦9,000.00. Tap to log it once paid.', tag: 'bill:b1:2026-09-16:due', data: { tab: 'income' } }]);
+        expect(notes).toEqual([{ title: 'DSTV is due today', body: '₦9,000.00. Tap to log it once paid.', tag: 'bill:b1:2026-09-16', data: { tab: 'income' } }]);
         expect(Object.keys((await readStored(page)).notified)).toEqual(['bill:b1:2026-09-16:due']);
 
         // A second check doesn't repeat it.
@@ -318,7 +354,7 @@ test.describe('the service worker', () => {
         const now = await localMs(page, 2026, 9, 16, 9);
         const hour = 3600 * 1000;
         await page.evaluate(([now, hour]) => {
-            const it = (id, ago, extra) => ({ id, fireAt: now - ago * hour, title: `Reminder ${id}`, body: 'Body', tab: 'income', ...extra });
+            const it = (id, ago, extra) => ({ id: `bill:${id}`, fireAt: now - ago * hour, title: `Reminder ${id}`, body: 'Body', tab: 'income', ...extra });
             window.steadyOnline.conn.reminders = { enabled: true, leadDays: 1, hour: 8, showAmounts: true };
             window.steadyOnline.saveConn();
             return window.steadyReminders.writeSchedule([
@@ -331,13 +367,127 @@ test.describe('the service worker', () => {
 
         await leaveSteady(context);
         const result = await check(page, now);
-        expect(result.shown).toEqual(['a', 'b', 'c']);
-        expect(result.summarised).toEqual(['d', 'e']);
+        expect(result.shown).toEqual(['bill:a', 'bill:b', 'bill:c']);
+        expect(result.summarised).toEqual(['bill:d', 'bill:e']);
         expect(await shownTitles(page)).toEqual(['2 more bills and loans need attention', 'Reminder a', 'Reminder b', 'Reminder c']);
-        expect(Object.keys((await readStored(page)).notified).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+        expect(Object.keys((await readStored(page)).notified).sort()).toEqual(['bill:a', 'bill:b', 'bill:c', 'bill:d', 'bill:e']);
+
+        // Dealt with (no longer in the schedule): out of the tray. The summary stays
+        // while anything it counted is left, then goes too.
+        const close = (tags) => page.evaluate((tags) => window.steadyReminders.closeResolved(tags.map((tag) => ({ tag }))), tags);
+        expect((await close(['bill:a', 'bill:d'])).sort()).toEqual(['bill:b', 'bill:c']);
+        expect(await shownTitles(page)).toEqual(['2 more bills and loans need attention', 'Reminder a']);
+        expect(await close(['bill:a'])).toEqual(['steady-reminders-more']);
+        expect(await shownTitles(page)).toEqual(['Reminder a']);
 
         // Turned off: the worker shows nothing, even with a schedule left behind.
         await page.evaluate((now) => window.steadyReminders.writeSchedule([{ id: 'late', fireAt: now, title: 'Late', body: '', tab: 'income' }], { enabled: false }), now);
         expect(await check(page, now + hour)).toMatchObject({ shown: [], reason: 'nothing-due' });
+
+        // Turning reminders off on this device takes the rest out of the tray.
+        await page.evaluate(() => {
+            window.steadyOnline.conn.reminders = { ...window.steadyOnline.conn.reminders, enabled: false };
+            window.steadyOnline.saveConn();
+            return window.steadyReminders.refreshNow();
+        });
+        expect(await shownTitles(page)).toEqual([]);
+    });
+
+    test('a reminder that has been dealt with leaves the tray; weekly loan nudges replace each other', async ({ page, context }) => {
+        const errors = trackPageErrors(page);
+        await context.grantPermissions(['notifications']);
+        await openApp(page, { ...RICH_STATE, recurringExpenses: [bill({ startDate: '2026-09-10' })], debts: [debt({ dueDate: '2026-09-01' })] }, withReminders);
+        await page.evaluate(() => navigator.serviceWorker.ready);
+        await expect.poll(async () => (await readStored(page)).items.length).toBeGreaterThan(0);
+        await leaveSteady(context);
+
+        const now = await page.evaluate(() => Date.now()); // the frozen 15 Sep, 10:00
+        expect((await check(page, now)).shown.sort()).toEqual(['bill:b1:2026-09-10:overdue', 'debt:d1:2026-09-01:iOwe:2']);
+        expect(await shownTags(page)).toEqual(['bill:b1:2026-09-10', 'debt:d1:2026-09-01:iOwe']);
+
+        // A week later the next nudge about the loan replaces last week's.
+        expect((await check(page, now + 7 * 24 * 3600 * 1000)).shown).toEqual(['debt:d1:2026-09-01:iOwe:3']);
+        expect(await shownTags(page)).toEqual(['bill:b1:2026-09-10', 'debt:d1:2026-09-01:iOwe']);
+
+        // Logging the bill takes "DSTV is overdue" out of the tray...
+        await page.evaluate(() => logRecurringExpense('b1'));
+        await expect.poll(() => shownTags(page)).toEqual(['debt:d1:2026-09-01:iOwe']);
+        // ...and repaying the rest of the loan takes its reminder away too.
+        await page.evaluate(() => { state.debts[0].payments.push({ id: 'p2', amount: 150000, date: '2026-09-15', note: '', txId: null }); saveData(); });
+        await expect.poll(() => shownTags(page)).toEqual([]);
+        expect(errors).toEqual([]);
+    });
+
+    test('a bill logged just before leaving Steady is not reminded about', async ({ page, context }) => {
+        await context.grantPermissions(['notifications']);
+        await openApp(page, { ...RICH_STATE, recurringExpenses: [bill({ startDate: '2026-09-10' })], debts: [] }, withReminders);
+        await page.evaluate(() => navigator.serviceWorker.ready);
+        await expect.poll(async () => (await readStored(page)).items.some((it) => it.id === 'bill:b1:2026-09-10:overdue')).toBe(true);
+        await leaveSteady(context);
+        // The save and the check happen together, before the debounced recompute would run.
+        const result = await page.evaluate(() => { logRecurringExpense('b1'); return window.steadyReminders.checkNow(Date.now()); });
+        expect(result).toMatchObject({ shown: [], summarised: [], reason: 'nothing-due' });
+        expect(await shownTitles(page)).toEqual([]);
+        expect((await readStored(page)).items.some((it) => it.id.includes(':2026-09-10:'))).toBe(false);
+    });
+
+    test('Steady asks for a check on start-up, when you switch away and every 15 minutes', async ({ page, context }) => {
+        await context.grantPermissions(['notifications']);
+        await openApp(page, { ...RICH_STATE, recurringExpenses: [bill()] }, withReminders);
+        // Count the page's requests to the worker, and catch the 15-minute timer. Added
+        // after openApp, then reloaded, so it wraps the test clock's setInterval.
+        await page.addInitScript(() => {
+            window.__checks = 0;
+            const post = ServiceWorker.prototype.postMessage;
+            ServiceWorker.prototype.postMessage = function (msg, ...rest) {
+                if (msg && msg.type === 'steady-check-reminders') window.__checks++;
+                return post.call(this, msg, ...rest);
+            };
+            window.__every15 = [];
+            const every = window.setInterval;
+            window.setInterval = function (fn, ms, ...rest) {
+                if (ms === 15 * 60 * 1000) window.__every15.push(fn);
+                return every.call(this, fn, ms, ...rest);
+            };
+        });
+        await page.reload();
+        await expect(page.locator('#page-title')).toHaveText('Dashboard');
+        const checks = () => page.evaluate(() => window.__checks);
+        await expect.poll(checks).toBeGreaterThanOrEqual(1); // on start-up
+
+        // The worker's clock is the real one: put a reminder due a minute ago (real time).
+        const realNow = Date.now();
+        await page.evaluate((fireAt) => window.steadyReminders.writeSchedule([
+            { id: 'bill:b1:real:due', tag: 'bill:b1:real', fireAt, title: 'DSTV is due today', body: 'Tap to log it once paid.', tab: 'income' },
+        ], { enabled: true, leadDays: 1, hour: 8, showAmounts: true }), realNow - 60000);
+
+        // Switching away from Steady asks the worker, which shows it.
+        const before = await checks();
+        await leaveSteady(context);
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect.poll(checks).toBeGreaterThan(before);
+        await expect.poll(() => shownTitles(page), { timeout: 15000 }).toEqual(['DSTV is due today']);
+
+        // And every 15 minutes while it stays open.
+        expect(await page.evaluate(() => window.__every15.length)).toBe(1);
+        const beforeTimer = await checks();
+        await page.evaluate(() => window.__every15[0]());
+        await expect.poll(checks).toBeGreaterThan(beforeTimer);
+    });
+
+    test('"Send a test notification" shows one straight away', async ({ page, context }) => {
+        await context.grantPermissions(['notifications']);
+        await openApp(page, EMPTY_STATE);
+        await page.evaluate(() => navigator.serviceWorker.ready);
+        await goToTab(page, 'settings');
+        await page.locator('#reminders-test').click();
+        await expect(page.locator('.toast').last()).toContainText('Test notification sent');
+        const notes = () => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, tag: n.tag, data: n.data })));
+        await expect.poll(notes).toEqual([{ title: 'Test reminder from Steady', tag: 'steady-test', data: { tab: 'settings' } }]);
+        // Turning reminders on (which tidies dealt-with reminders) leaves it alone.
+        await page.locator('#reminders-enabled').check();
+        await expect(page.locator('#reminders-status')).toHaveText('While Steady is open');
+        await expect.poll(async () => ((await readStored(page)).prefs || {}).enabled).toBe(true);
+        expect(await shownTitles(page)).toEqual(['Test reminder from Steady']);
     });
 });

@@ -80,7 +80,10 @@
     // ------------------------------------------------------------------
     // The schedule: a pure function of the bills, debts, settings and time.
     // data = { recurringExpenses, debts } (from state); returns
-    // [{ id, fireAt, until?, title, body, tab }] sorted by fireAt.
+    // [{ id, tag, fireAt, until?, title, body, tab }] sorted by fireAt.
+    // `id` is one reminder (remembered once shown); `tag` is the thing it is about
+    // (one bill payment, one loan), so a newer reminder replaces the older one in
+    // the notification tray, and the page can close it once it is dealt with.
     // `until` (optional) is when an item stops being worth showing, e.g. "due
     // tomorrow" once the due day itself has come; sw.js skips it after that.
     // ------------------------------------------------------------------
@@ -111,22 +114,26 @@
             const step = CADENCE_DAYS[bill.cadence] || 30;
             const occurrence = (i) => (bill.cadence === 'monthly' ? addMonthsClamped(first, i, anchor) : addDays(first, step * i));
 
-            for (let i = 0, d = first; d <= horizon && (!end || d <= end) && i < 120; i++, d = occurrence(i)) {
+            // `ahead` caps the occurrences from today on; past ones are only stepped
+            // over, so a bill that was never logged since long ago still gets reminders.
+            for (let i = 0, d = first, ahead = 0; d <= horizon && (!end || d <= end) && ahead < 120 && i < 5000; i++, d = occurrence(i)) {
+                if (d >= today) ahead++;
                 if (d < today && i > 0) continue; // only the oldest unlogged one counts as overdue
                 const base = `bill:${bill.id}:${ymd(d)}`;
+                const tag = base;
                 if (d >= today) {
                     if (p.leadDays > 0) {
                         const before = addDays(d, -p.leadDays);
                         if (before >= today) {
                             push({
-                                id: `${base}:before`, fireAt: fire(before), until: fire(d), tab: 'income',
+                                id: `${base}:before`, tag, fireAt: fire(before), until: fire(d), tab: 'income',
                                 title: `${name} is due ${inDays(p.leadDays)}`,
                                 body: amount ? `${amount} on ${shortDate(d)}. ${action}` : `Due on ${shortDate(d)}. ${action}`
                             });
                         }
                     }
                     push({
-                        id: `${base}:due`, fireAt: fire(d), until: fire(addDays(d, 1)), tab: 'income',
+                        id: `${base}:due`, tag, fireAt: fire(d), until: fire(addDays(d, 1)), tab: 'income',
                         title: `${name} is due today`,
                         body: amount ? `${amount}. ${action}` : action
                     });
@@ -134,7 +141,7 @@
                 // Still not logged the next day: overdue. Logging it moves lastLoggedDate
                 // on, and the schedule is worked out again straight after the save.
                 push({
-                    id: `${base}:overdue`, fireAt: fire(addDays(d, 1)), until: fire(occurrence(i + 1)), tab: 'income',
+                    id: `${base}:overdue`, tag, fireAt: fire(addDays(d, 1)), until: fire(occurrence(i + 1)), tab: 'income',
                     title: `${name} is overdue`,
                     body: amount ? `${amount} was due on ${shortDate(d)}. ${action}` : `It was due on ${shortDate(d)}. ${action}`
                 });
@@ -153,6 +160,7 @@
             const who = String(debt.counterparty || '').trim();
             const what = String(debt.name || '').trim() || 'a loan';
             const base = `debt:${debt.id}:${debt.dueDate}:${debt.kind}`;
+            const tag = base; // before, due and the weekly nudges replace each other in the tray
             const amount = money(remaining);
             let label, overdueBody;
             if (debt.kind === 'iOwe') {
@@ -164,14 +172,14 @@
                         const before = addDays(due, -p.leadDays);
                         if (before >= today) {
                             push({
-                                id: `${base}:before`, fireAt: fire(before), until: fire(due), tab: 'debts',
+                                id: `${base}:before`, tag, fireAt: fire(before), until: fire(due), tab: 'debts',
                                 title: `${label} is due ${inDays(p.leadDays)}`,
                                 body: amount ? `${amount} left to repay by ${shortDate(due)}. ${action}` : `Due on ${shortDate(due)}. ${action}`
                             });
                         }
                     }
                     push({
-                        id: `${base}:due`, fireAt: fire(due), until: fire(addDays(due, 1)), tab: 'debts',
+                        id: `${base}:due`, tag, fireAt: fire(due), until: fire(addDays(due, 1)), tab: 'debts',
                         title: `${label} is due today`,
                         body: amount ? `${amount} left to repay. ${action}` : action
                     });
@@ -183,7 +191,7 @@
             }
             for (let n = 1; n <= OVERDUE_WEEKS; n++) {
                 const d = addDays(due, 1 + 7 * (n - 1));
-                const it = { id: `${base}:${n}`, fireAt: fire(d), title: `${label} is overdue`, body: overdueBody, tab: 'debts' };
+                const it = { id: `${base}:${n}`, tag, fireAt: fire(d), title: `${label} is overdue`, body: overdueBody, tab: 'debts' };
                 if (n < OVERDUE_WEEKS) it.until = fire(addDays(d, 7)); // the next nudge replaces it
                 push(it);
             }
@@ -223,7 +231,7 @@
     // Only what the notifications need: no account names, notes or balances.
     function writeSchedule(items, prefs) {
         const clean = (Array.isArray(items) ? items : []).map((it) => {
-            const o = { id: String(it.id), fireAt: Number(it.fireAt), title: String(it.title), body: String(it.body || ''), tab: String(it.tab || 'dashboard') };
+            const o = { id: String(it.id), tag: String(it.tag || it.id), fireAt: Number(it.fireAt), title: String(it.title), body: String(it.body || ''), tab: String(it.tab || 'dashboard') };
             if (Number.isFinite(it.until)) o.until = it.until;
             return o;
         });
@@ -245,6 +253,29 @@
         });
     }
 
+    // Close reminders already in the tray that are no longer in the schedule: the
+    // bill was logged, the loan repaid or its date changed, or reminders were turned
+    // off. The "N more" summary goes once none of the things it counted are left.
+    const SUMMARY_TAG = 'steady-reminders-more';
+    async function closeResolved(items) {
+        if (!('serviceWorker' in navigator)) return [];
+        let reg = null;
+        try { reg = await navigator.serviceWorker.getRegistration(); } catch (e) { reg = null; }
+        if (!reg || typeof reg.getNotifications !== 'function') return [];
+        const live = new Set(items.map((it) => String(it.tag || it.id)));
+        const closed = [];
+        (await reg.getNotifications()).forEach((n) => {
+            let stale = false;
+            if (/^(bill|debt):/.test(n.tag)) stale = !live.has(n.tag);
+            else if (n.tag === SUMMARY_TAG) {
+                const tags = n.data && Array.isArray(n.data.tags) ? n.data.tags : [];
+                stale = !tags.some((t) => live.has(t));
+            }
+            if (stale) { closed.push(n.tag); n.close(); }
+        });
+        return closed;
+    }
+
     // Work the schedule out again: debounced after saves, refreshNow() for "right now".
     let refreshTimer = null;
     let pending = Promise.resolve();
@@ -254,12 +285,14 @@
     }
     function refreshNow() {
         clearTimeout(refreshTimer);
+        refreshTimer = null;
         pending = pending.then(async () => {
             if (!('indexedDB' in window) || !online) return;
             const prefs = getPrefs();
             if (!prefs.enabled && !online.conn.reminders) return; // never set up: don't create anything
             const items = computeSchedule({ recurringExpenses: state.recurringExpenses, debts: state.debts }, prefs, Date.now());
             await writeSchedule(items, prefs);
+            try { await closeResolved(items); } catch (e) { console.warn('Could not tidy old reminders:', e); }
         }).catch((err) => console.warn('Could not save the reminder schedule:', err));
         return pending;
     }
@@ -319,6 +352,9 @@
     // Ask the service worker to show any reminders that are due. `now` is for tests.
     // Resolves to the worker's answer ({ shown, summarised, waiting, reason }) or null.
     async function checkNow(now, { waitMs = 0 } = {}) {
+        // A save moments ago (e.g. logging a bill, then switching away at once) must
+        // reach the schedule before the worker looks at it.
+        if (refreshTimer !== null) refreshNow();
         await pending;
         if (!supported() || !getPrefs().enabled || permission() !== 'granted') return null;
         const reg = await swRegistration(waitMs);
@@ -409,10 +445,10 @@
         if (token !== statusToken) return;
         if (background) {
             setStatus('Background', true);
-            setNote('Steady checks for due reminders a few times a day, even while it is closed. Your browser decides exactly when.');
+            setNote('Steady checks for due reminders about once or twice a day, even while it is closed. Your browser picks the times, so a reminder can arrive a few hours after the time you chose. While you are looking at Steady, reminders wait until you switch away.');
         } else {
             setStatus('While Steady is open', true);
-            setNote('Reminders show while Steady is open, even in a background tab. To get them while it is closed, install Steady (Add to Home screen) in Chrome or on Android, then press Save again.');
+            setNote('Reminders show while Steady is open but not in front: in a background tab, or just after you switch to another app. While you are looking at Steady they wait until you switch away. To get them while it is closed, install Steady (Add to Home screen) in Chrome or on Android, then open it from your home screen.');
         }
     }
 
@@ -469,6 +505,12 @@
     }
 
     async function sendTest() {
+        const btn = $('reminders-test');
+        if (btn.disabled) return;
+        btn.disabled = true; // finding the service worker can take a few seconds
+        try { await sendTestNotification(); } finally { btn.disabled = false; }
+    }
+    async function sendTestNotification() {
         if (!(await ensurePermission())) { renderStatus(); return; }
         const title = 'Test reminder from Steady';
         const options = {
@@ -539,7 +581,7 @@
 
     // Tests and debugging.
     window.steadyReminders = {
-        computeSchedule, writeSchedule, readSchedule, refreshNow, checkNow, savePrefs,
+        computeSchedule, writeSchedule, readSchedule, refreshNow, checkNow, savePrefs, closeResolved,
         getPrefs, normalisePrefs, renderStatus, SYNC_TAG
     };
 })();
