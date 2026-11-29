@@ -242,7 +242,7 @@
             <span class="online-prices-meta"><i class="fa-solid fa-signal" aria-hidden="true"></i> ${escapeHtml(bits.join(' · '))}</span>
             ${canRefresh ? `<button type="button" class="btn btn-outline btn-sm" id="btn-refresh-prices" ${pricesBusy ? 'disabled' : ''}>
                 <i class="fa-solid fa-rotate${pricesBusy ? ' fa-spin' : ''}" aria-hidden="true"></i> ${pricesBusy ? 'Refreshing…' : 'Refresh prices'}
-            </button>` : `<button type="button" class="btn-text" id="btn-setup-prices">Set up</button>`}`;
+            </button>` : `<button type="button" class="btn btn-text btn-sm" id="btn-setup-prices">Set up</button>`}`;
         const refreshBtn = document.getElementById('btn-refresh-prices');
         if (refreshBtn) refreshBtn.addEventListener('click', () => refreshAllPrices());
         const setupBtn = document.getElementById('btn-setup-prices');
@@ -407,7 +407,7 @@
                 </div>`).join('')}
             </div>
             <div class="modal-actions smart-add-save-row">
-                <button type="button" class="btn-text" id="smart-add-discard">Discard</button>
+                <button type="button" class="btn btn-text" id="smart-add-discard">Discard</button>
                 <button type="button" class="btn btn-primary" id="smart-add-save" ${count ? '' : 'disabled'}>
                     <i class="fa-solid fa-check"></i> Save ${count} transaction${count === 1 ? '' : 's'}
                 </button>
@@ -886,8 +886,8 @@
                 <span>Saved ${escapeHtml(when)}. ${conflict ? 'Restoring replaces the data on this device; changes made here since then will be lost.' : 'This device has no unsaved changes, so restoring is safe.'}</span>
             </div>
             <div class="sync-banner-actions">
-                <button type="button" class="btn-text" data-act="keep">${manual ? 'Cancel' : 'Keep this device’s data'}</button>
-                <button type="button" class="btn btn-primary btn-sm" data-act="restore">Restore backup</button>
+                <button type="button" class="btn btn-text btn-sm" data-act="keep">${manual ? 'Cancel' : 'Keep this device’s data'}</button>
+                <button type="button" class="btn ${conflict ? 'btn-danger' : 'btn-primary'} btn-sm" data-act="restore">Restore backup</button>
             </div>`;
         const main = document.getElementById('main');
         main.insertBefore(banner, main.querySelector('.app-header').nextSibling);

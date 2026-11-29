@@ -2181,8 +2181,9 @@ h3 + .section-desc { margin-top: 0; }
     }
 
     /* The primary goes full width at the bottom, where the thumb rests, and stays there
-       while a long form scrolls; the Cancel link sits above it. */
-    .modal-actions {
+       while a long form scrolls; the Cancel link sits above it. Scoped to real modals:
+       the Assistant's save row reuses .modal-actions outside one. */
+    .modal-content .modal-actions {
         position: sticky;
         bottom: 0;
         background: var(--bg-secondary);
@@ -2194,7 +2195,7 @@ h3 + .section-desc { margin-top: 0; }
         padding: var(--space-3) 1.25rem 2.25rem;
     }
 
-    .modal-actions .btn-text {
+    .modal-content .modal-actions .btn-text {
         align-self: center;
     }
 
