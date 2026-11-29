@@ -67,9 +67,12 @@
     const inMonth = (date, key) => typeof date === 'string' && date.slice(0, 7) === key;
     const monthName = (key) => monthLabel(key).split(' ')[0];
 
+    // Keep user or bank text from opening or closing the tags that mark out the prompt's parts.
+    const untag = (s) => s.replace(/<\/?(month_data|last_month|reflection|previous_review)>/gi, '');
+
     // User-typed text on one line, so it can't break the prompt's layout.
     function oneLine(value, max = 120) {
-        const s = String(value == null ? '' : value).replace(/\s+/g, ' ').trim();
+        const s = untag(String(value == null ? '' : value)).replace(/\s+/g, ' ').trim();
         return s.length > max ? `${s.slice(0, max - 1)}…` : s;
     }
 
@@ -123,9 +126,6 @@
         const ai = review && review.aiSummary && typeof review.aiSummary.text === 'string' ? review.aiSummary.text.trim() : '';
         return { prevKey, note, ai };
     }
-
-    // Keep the user's text from closing the tags that mark it out.
-    const untag = (s) => s.replace(/<\/?(month_data|last_month|reflection|previous_review)>/gi, '');
 
     function buildReviewPrompt(key) {
         const prevKey = shiftMonth(key, -1);
@@ -401,9 +401,11 @@
     const writeupHtml = (text) => online.formatReply(tidy(text))
         .replace(/<p><strong>([^<]+)<\/strong><\/p>/g, '<h5 class="review-ai-heading">$1</h5>');
 
+    // "3 Oct 2026", in the user's local time. Spelled out by hand: browsers disagree on "Sep" vs "Sept".
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     function writtenOn(iso) {
         const d = new Date(iso);
-        return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+        return isNaN(d.getTime()) ? '' : `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
     }
 
     const writeButton = (busy) => `
