@@ -782,7 +782,17 @@
                             </div>
                         </form>
                         <!-- SLOT: statement import (online-statements.js). Markup for importing a bank statement goes here. -->
-                        <div id="statement-import" class="statement-import"></div>
+                        <div id="statement-import" class="statement-import">
+                            <div class="statement-start">
+                                <button type="button" class="btn-text statement-pick" id="statement-pick">
+                                    <i class="fa-solid fa-file-invoice" aria-hidden="true"></i> Import a bank statement (PDF or CSV)
+                                </button>
+                                <input type="file" id="statement-file" accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain" hidden>
+                                <p class="statement-hint">A CSV is read on this device, and only each row's date, amount and description go to Claude to name and categorise it. A PDF is sent to Claude (Anthropic) to read. Using Excel? Save the file as CSV first. You check every row before anything is saved.</p>
+                            </div>
+                            <p class="statement-status" id="statement-status" role="status" aria-live="polite" hidden></p>
+                            <div id="statement-review"></div>
+                        </div>
                         <!-- END SLOT: statement import -->
                         <div id="smart-add-results" class="smart-add-results" aria-live="polite"></div>
                     </div>
