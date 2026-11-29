@@ -106,7 +106,11 @@ async function mockClaude(page, respond) {
     return requests;
 }
 
-/** A request that only gets answered when the test says so (to look at the screen mid-stream). */
+/**
+ * A request that is never answered, to look at the screen while Claude is "thinking" and to
+ * check the page really cancels it. Route-level mocks can only send a whole reply at once;
+ * for text that arrives bit by bit (and keeps arriving after a cancel) see fakeStreamingClaude.
+ */
 function holdNextRequest() {
     let release;
     const held = new Promise((resolve) => { release = resolve; });
@@ -114,14 +118,61 @@ function holdNextRequest() {
     return {
         handler: async (r) => { route = r; await held; },
         get route() { return route; },
-        // The page may have given up on the request (Stop, or closing the review): that's fine.
-        async answer(body) { release(); if (route) await streamBody(route, body).catch(() => {}); },
+        release() { release(); },
     };
 }
+
+/**
+ * Replace fetch for api.anthropic.com inside the page with one whose reply the test feeds
+ * event by event. It ignores the abort signal on purpose, so the test can keep sending text
+ * after the page has stopped listening, the way a reply that was already in flight would.
+ */
+async function fakeStreamingClaude(page) {
+    await page.addInitScript(() => {
+        const realFetch = window.fetch.bind(window);
+        const encoder = new TextEncoder();
+        const calls = [];
+        window.__claude = { calls };
+        window.fetch = (input, init = {}) => {
+            const url = String(typeof input === 'string' ? input : input.url);
+            if (!url.startsWith('https://api.anthropic.com/')) return realFetch(input, init);
+            let controller;
+            const call = {
+                body: typeof init.body === 'string' ? JSON.parse(init.body) : null,
+                aborted: false,
+                delivered: 0,
+                send(text) {
+                    try { controller.enqueue(encoder.encode(text)); call.delivered++; } catch (e) { /* reader gone */ }
+                },
+                end() { try { controller.close(); } catch (e) { /* already closed */ } },
+            };
+            if (init.signal) init.signal.addEventListener('abort', () => { call.aborted = true; });
+            calls.push(call);
+            const body = new ReadableStream({ start(c) { controller = c; } });
+            return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream', 'request-id': 'req_fake' } }));
+        };
+    });
+    const count = () => page.evaluate(() => window.__claude.calls.length);
+    return {
+        count,
+        /** Wait for the n-th request (1-based) and return its body. */
+        async request(n) {
+            await expect.poll(count).toBeGreaterThanOrEqual(n);
+            return page.evaluate((i) => window.__claude.calls[i].body, n - 1);
+        },
+        send: (n, events) => page.evaluate(([i, t]) => window.__claude.calls[i].send(t), [n - 1, [].concat(events).join('')]),
+        end: (n) => page.evaluate((i) => window.__claude.calls[i].end(), n - 1),
+        aborted: (n) => page.evaluate((i) => window.__claude.calls[i].aborted, n - 1),
+    };
+}
+
+// The SSE events of a reply, so a test can send some of them and hold back the rest.
+const sseEvents = (body) => body.split(/(?<=\n\n)/);
 
 const reviewOf = async (page, month) => (await storedState(page)).reviews.find((r) => r.month === month);
 const section = (page) => page.locator('#review-ai');
 const writeButton = (page) => page.getByRole('button', { name: 'Write my review with Claude' });
+const busyButton = (page) => section(page).locator('[data-review-ai="write"]');
 
 async function openReview(page) {
     await page.locator('#btn-open-review').click();
@@ -143,8 +194,11 @@ test('Claude writes the month up from your numbers and it is saved on that month
     await openReview(page);
     await expect(page.locator('#review-note')).toBeFocused(); // the reflection box still gets focus first
     await expect(section(page)).toContainText("Claude's take");
-    await expect(section(page)).toContainText('Sends your August 2026 numbers to Anthropic');
-    await expect(section(page)).toContainText("plus your July 2026 reflection and Claude's July 2026 review");
+    // Says what leaves the device, text included, not just "numbers".
+    await expect(section(page).locator('.review-ai-fine')).toHaveText(
+        "Sends your August 2026 numbers, with July's for comparison, to Anthropic with your API key: totals, categories, budgets, " +
+        "your biggest expenses and income (with their titles), goals, debts (with the other person's name) and net worth, " +
+        "plus your July 2026 reflection and Claude's July 2026 review.");
     expect(requests).toHaveLength(0); // nothing is sent until you ask
 
     await writeButton(page).click();
@@ -156,6 +210,7 @@ test('Claude writes the month up from your numbers and it is saved on that month
     await expect(section(page).locator('.review-ai-foot')).toContainText('Written by Claude on 15 Sep 2026');
     await expect(section(page)).toContainText('Not financial advice');
     await expect(section(page).getByRole('button', { name: 'Rewrite' })).toBeVisible();
+    await expect(section(page)).toContainText("Rewrite sends your August 2026 numbers, with July's for comparison, to Anthropic");
     await expect(writeButton(page)).toHaveCount(0);
 
     // Saved on August's review, with the model that answered and a fingerprint of the numbers.
@@ -410,7 +465,8 @@ test('Stop ends the write-up mid-stream, saves nothing, and you can start again'
     await expect(text).toHaveText('Claude is reading your August 2026 numbers…');
     await expect(text).toHaveAttribute('aria-busy', 'true');
     await expect(text).toHaveAttribute('aria-live', 'polite');
-    await expect(writeButton(page)).toBeDisabled();
+    await expect(busyButton(page)).toBeDisabled();
+    await expect(busyButton(page)).toHaveText('Writing…');
     await expect.poll(() => requests.length).toBe(1);
 
     const aborted = page.waitForEvent('requestfailed', (r) => r.url().includes('api.anthropic.com'));
@@ -418,7 +474,8 @@ test('Stop ends the write-up mid-stream, saves nothing, and you can start again'
     await aborted; // the request really was cancelled
     await expect(section(page).locator('.review-ai-notice')).toHaveText('Stopped before Claude finished, so nothing was saved.');
     await expect(section(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
-    await hold.answer(sse(chunked(WRITE_UP))); // too late: ignored
+    await expect(writeButton(page)).toBeFocused(); // keyboard users land back on the button
+    hold.release(); // the page gave up on the request, so nothing can arrive
     expect(await reviewOf(page, '2026-08')).toBeUndefined();
 
     await expect(writeButton(page)).toBeEnabled();
@@ -441,7 +498,7 @@ test('stopping a rewrite keeps the earlier write-up', async ({ page }) => {
     await section(page).getByRole('button', { name: 'Stop' }).click();
     await expect(section(page).locator('.review-ai-notice')).toHaveText('Stopped. Your earlier write-up is still saved.');
     await expect(section(page).locator('.review-ai-text')).toContainText('A good month');
-    await hold.answer(sse(['Something else entirely.']));
+    hold.release();
     expect((await reviewOf(page, '2026-08')).aiSummary.text).toBe(WRITE_UP);
 });
 
@@ -464,9 +521,8 @@ test('closing the review mid-stream stops it; reopening starts clean and nothing
     await expect(writeButton(page)).toBeEnabled();
     await expect(section(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
     await expect(section(page).locator('.review-ai-text, .review-ai-notice')).toHaveCount(0);
-    await hold.answer(sse(chunked(WRITE_UP))); // the old stream's reply never lands
-    await page.waitForTimeout(200);
-    await expect(section(page).locator('.review-ai-text')).toHaveCount(0);
+    await expect(section(page).locator('[role="status"]')).toHaveText(''); // no stale "Claude is writing..."
+    hold.release();
     expect(await reviewOf(page, '2026-08')).toBeUndefined();
     expect(errors).toEqual([]);
 });
@@ -485,9 +541,7 @@ test('switching to another month mid-stream drops the old write-up and the new m
     await expect(page.locator('#review-modal-title')).toHaveText('Review — July 2026');
     await expect(section(page).locator('.review-ai-text')).toContainText('July: rent and eating out'); // July's saved one
     await expect(section(page).getByRole('button', { name: 'Stop' })).toHaveCount(0);
-    await hold.answer(sse(chunked(WRITE_UP)));
-    await page.waitForTimeout(200);
-    await expect(section(page).locator('.review-ai-text')).not.toContainText('A good month');
+    hold.release();
     expect(await reviewOf(page, '2026-08')).toBeUndefined();
 
     // July's own rewrite goes to July, and keeps July's reflection.
@@ -542,6 +596,205 @@ test('the prompt handles the month in progress and months with little data', asy
     expect(prompts.may).toContain('- Transactions logged: 0 (0 expenses, 0 income) on 0 days. Nothing was logged in April 2026.');
     expect(prompts.may).toContain('- No spending logged.');
     expect(prompts.may).toContain('- None logged.');
+});
+
+// Lets the page handle events it has already been sent (used before checking that late text did NOT land).
+const settle = (page) => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 150)));
+const toasts = (page) => page.locator('#toast-container');
+
+test('the write-up appears as it streams in, and keyboard focus follows the controls', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const claude = await fakeStreamingClaude(page);
+    await openApp(page, REVIEW_STATE, WITH_KEY);
+    await openReview(page);
+
+    await writeButton(page).focus();
+    await page.keyboard.press('Enter');
+    const stopButton = section(page).getByRole('button', { name: 'Stop' });
+    await expect(stopButton).toBeFocused();
+    expect((await claude.request(1)).stream).toBe(true);
+
+    // The first delta ends half-way through a heading: its "**" must not show.
+    const first = 'A good month: you kept ₦60,500.\n\n**What went well**\n- Saved ₦50,000.\n\n**Whe';
+    const rest = 're the money went**\n- Food & Dining reached ₦142,500.';
+    const events = sseEvents(sse([first, rest]));
+    await claude.send(1, events.slice(0, 3)); // message_start, content_block_start, first delta
+    const text = section(page).locator('.review-ai-text');
+    await expect(text).toContainText('A good month: you kept ₦60,500.');
+    await expect(text.locator('li')).toHaveText(['Saved ₦50,000.']);
+    await expect(text).not.toContainText('**');
+    await expect(text).not.toContainText('Whe');
+    await expect(text).toHaveAttribute('aria-busy', 'true');
+    await expect(busyButton(page)).toBeDisabled();
+    await expect(busyButton(page)).toHaveText('Writing…');
+    await expect(stopButton).toBeFocused();
+    expect(await reviewOf(page, '2026-08')).toBeUndefined(); // nothing saved until it finishes
+
+    await claude.send(1, events[3]);
+    await expect(text.locator('.review-ai-heading')).toHaveText(['What went well', 'Where the money went']);
+    await expect(text.locator('li')).toHaveText(['Saved ₦50,000.', 'Food & Dining reached ₦142,500.']);
+    await expect(stopButton).toBeVisible();
+
+    await claude.send(1, events.slice(4));
+    await claude.end(1);
+    const rewrite = section(page).getByRole('button', { name: 'Rewrite' });
+    await expect(rewrite).toBeFocused();
+    await expect(text).not.toHaveAttribute('aria-busy', 'true');
+    await expect(section(page).locator('[role="status"]')).toHaveText("Claude's review of August 2026 is ready.");
+    expect((await reviewOf(page, '2026-08')).aiSummary.text).toBe(first + rest);
+
+    // Rewrite and Stop from the keyboard too.
+    await page.keyboard.press('Enter');
+    await expect(stopButton).toBeFocused();
+    await claude.request(2);
+    await page.keyboard.press('Enter');
+    await expect(section(page).locator('.review-ai-notice')).toHaveText('Stopped. Your earlier write-up is still saved.');
+    await expect(rewrite).toBeFocused();
+    expect(errors).toEqual([]);
+});
+
+test('pressing Save Review while Claude is writing saves the write-up with your reflection when it finishes', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const claude = await fakeStreamingClaude(page);
+    await openApp(page, REVIEW_STATE, WITH_KEY);
+    await openReview(page);
+    await writeButton(page).click();
+    await claude.request(1);
+    const events = sseEvents(sse(chunked(WRITE_UP)));
+    await claude.send(1, events.slice(0, 4));
+    await expect(section(page).locator('.review-ai-text')).toContainText('A good month');
+
+    await page.locator('#review-note').fill('Spend less on food.');
+    await page.getByRole('button', { name: 'Save Review' }).click();
+    await expect(page.locator('#review-modal')).not.toHaveClass(/\bactive\b/);
+    await expect(toasts(page)).toContainText('Review saved');
+    await expect(toasts(page)).toContainText("Claude is still writing your August 2026 review. It will be added to the review when it's done.");
+    expect(await claude.aborted(1)).toBe(false); // not thrown away
+    let saved = await reviewOf(page, '2026-08');
+    expect(saved.note).toBe('Spend less on food.');
+    expect(saved).not.toHaveProperty('aiSummary');
+
+    await claude.send(1, events.slice(4));
+    await claude.end(1);
+    await expect(toasts(page)).toContainText("Claude's review of August 2026 is ready and saved with your review.");
+    saved = await reviewOf(page, '2026-08');
+    expect(saved.note).toBe('Spend less on food.');
+    expect(saved.aiSummary.text).toBe(WRITE_UP);
+    expect((await storedState(page)).reviews.filter((r) => r.month === '2026-08')).toHaveLength(1);
+
+    await openReview(page);
+    await expect(section(page).locator('.review-ai-text')).toContainText('A good month');
+    await expect(page.locator('#review-note')).toHaveValue('Spend less on food.');
+    expect(errors).toEqual([]);
+});
+
+test('after Save Review mid-write, a refusal or opening another month is reported, and only the reflection is kept', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const claude = await fakeStreamingClaude(page);
+    await openApp(page, REVIEW_STATE, WITH_KEY);
+
+    // Claude declines after the review was saved and closed.
+    await openReview(page);
+    await writeButton(page).click();
+    await claude.request(1);
+    const refusal = sseEvents(sse(['I can'], { stopReason: 'refusal' }));
+    await claude.send(1, refusal.slice(0, 3));
+    await page.locator('#review-note').fill('First note.');
+    await page.getByRole('button', { name: 'Save Review' }).click();
+    await claude.send(1, refusal.slice(3));
+    await claude.end(1);
+    await expect(toasts(page)).toContainText("Claude couldn't write this review, so nothing was saved. You can try again.");
+    let saved = await reviewOf(page, '2026-08');
+    expect(saved.note).toBe('First note.');
+    expect(saved).not.toHaveProperty('aiSummary');
+
+    // Opening another month while the saved review is still being written stops it, and says so.
+    await openReview(page);
+    await writeButton(page).click();
+    await claude.request(2);
+    await page.getByRole('button', { name: 'Save Review' }).click();
+    await page.evaluate(() => openReviewModal('2026-07'));
+    await expect(toasts(page)).toContainText("Stopped Claude's August 2026 write-up, so it wasn't saved.");
+    expect(await claude.aborted(2)).toBe(true);
+    await claude.send(2, sseEvents(sse(chunked(WRITE_UP))));
+    await claude.end(2);
+    await settle(page);
+    await expect(section(page).locator('.review-ai-text')).toContainText('July: rent and eating out'); // July's own
+    expect(await reviewOf(page, '2026-08')).not.toHaveProperty('aiSummary');
+    expect(errors).toEqual([]);
+});
+
+test('text that still arrives after Stop, closing the review or switching months is ignored', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const claude = await fakeStreamingClaude(page);
+    await openApp(page, REVIEW_STATE, WITH_KEY);
+    const events = sseEvents(sse(chunked(WRITE_UP)));
+    const text = section(page).locator('.review-ai-text');
+
+    // Stop
+    await openReview(page);
+    await writeButton(page).click();
+    await claude.request(1);
+    await claude.send(1, events.slice(0, 3));
+    await expect(text).toContainText('A good month');
+    await section(page).getByRole('button', { name: 'Stop' }).click();
+    expect(await claude.aborted(1)).toBe(true);
+    await claude.send(1, events.slice(3));
+    await claude.end(1);
+    await settle(page);
+    await expect(section(page).locator('.review-ai-notice')).toHaveText('Stopped before Claude finished, so nothing was saved.');
+    await expect(text).toHaveCount(0);
+    expect(await reviewOf(page, '2026-08')).toBeUndefined();
+
+    // Switching to July
+    await writeButton(page).click();
+    await claude.request(2);
+    await claude.send(2, events.slice(0, 3));
+    await expect(text).toContainText('A good month');
+    await page.evaluate(() => openReviewModal('2026-07'));
+    await expect(text).toContainText('July: rent and eating out');
+    await claude.send(2, events.slice(3));
+    await claude.end(2);
+    await settle(page);
+    await expect(text).not.toContainText('A good month');
+    expect(await reviewOf(page, '2026-08')).toBeUndefined();
+    await closeReview(page);
+
+    // Closing with the X
+    await openReview(page);
+    await writeButton(page).click();
+    await claude.request(3);
+    await claude.send(3, events.slice(0, 3));
+    await expect(text).toContainText('A good month');
+    await closeReview(page);
+    await claude.send(3, events.slice(3));
+    await claude.end(3);
+    await settle(page);
+    await openReview(page);
+    await expect(text).toHaveCount(0);
+    await expect(writeButton(page)).toBeEnabled();
+    await expect(section(page).locator('[role="status"]')).toHaveText('');
+    expect(await reviewOf(page, '2026-08')).toBeUndefined();
+    expect(errors).toEqual([]);
+});
+
+test('a goal is only called reached in the month its contributions got it there', async ({ page }) => {
+    const goal = (id, name, targetAmount, contributions) => ({
+        id, name, targetAmount, savedAmount: targetAmount, targetDate: null, icon: 'fa-solid fa-star', color: '#10b981', status: 'reached',
+        contributions: contributions.map(([date, amount], i) => ({ id: `${id}-${i}`, amount, date, note: '', txId: null })),
+    });
+    const goals = [
+        ...REVIEW_STATE.goals,
+        goal('goal-phone', 'New phone', 100000, [['2026-08-10', 50000], ['2026-09-05', 50000]]), // reached in September
+        goal('goal-trip', 'Weekend trip', 80000, [['2026-07-05', 30000], ['2026-08-20', 50000]]), // reached in August
+    ];
+    await openApp(page, { ...REVIEW_STATE, goals }, WITH_KEY);
+    const [august, september] = await page.evaluate(() => ['2026-08', '2026-09'].map((k) => window.steadyReview.buildReviewPrompt(k)));
+    expect(august).not.toContain('Reached in August: New phone');
+    expect(august).toContain('- New phone: ₦50,000 of ₦100,000 put in by the end of August (50%); reached after August');
+    expect(august).toContain('- Reached in August: Weekend trip (₦80,000)');
+    expect(september).toContain('- Reached in September: New phone (₦100,000)');
+    expect(september).not.toContain('Weekend trip');
 });
 
 test.describe('phone layout', () => {

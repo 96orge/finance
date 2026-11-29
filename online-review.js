@@ -275,7 +275,21 @@
                 }
                 rows.push(line);
             });
-            putIn.filter(x => x.g.status === 'reached').forEach(x => rows.push(`- Reached in ${monthName(key)}: ${oneLine(x.g.name)} (${naira(x.g.targetAmount)})`));
+            // A goal that is reached today may have been reached after this month: only say
+            // "reached in <month>" when this month's contributions got it there.
+            putIn.filter(x => x.g.status === 'reached').forEach(({ g }) => {
+                const target = Number(g.targetAmount) || 0;
+                const months = (g.contributions || []).filter(c => c && typeof c.date === 'string');
+                const savedBy = (test) => months.filter(c => test(c.date.slice(0, 7))).reduce((s, c) => s + amountOf(c), 0);
+                const byEnd = savedBy(m => m <= key);
+                const later = months.some(c => c.date.slice(0, 7) > key);
+                const reachedNow = byEnd >= target ? savedBy(m => m < key) < target : !later;
+                if (reachedNow) {
+                    rows.push(`- Reached in ${monthName(key)}: ${oneLine(g.name)} (${naira(target)})`);
+                } else if (byEnd < target) {
+                    rows.push(`- ${oneLine(g.name)}: ${naira(byEnd)} of ${naira(target)} put in by the end of ${monthName(key)} (${pct(byEnd, target)}%); reached after ${monthName(key)}`);
+                }
+            });
             return rows;
         });
 
@@ -334,14 +348,18 @@
         return out.join('\n');
     }
 
-    // What the button sends, in plain words. Matches what buildReviewPrompt includes.
-    function privacyLine(key) {
+    // What the button sends, in plain words. Matches what buildReviewPrompt includes,
+    // including the text (titles and names), not just the figures.
+    function privacyLine(key, lead = 'Sends') {
         const last = lastMonthNotes(key);
         const prev = monthLabel(last.prevKey);
+        const compare = tally(last.prevKey).count > 0 ? `, with ${monthName(last.prevKey)}'s for comparison,` : '';
         const extra = last.note && last.ai ? `, plus your ${prev} reflection and Claude's ${prev} review`
             : last.note ? `, plus your ${prev} reflection`
             : last.ai ? `, plus Claude's ${prev} review` : '';
-        return `Sends your ${monthLabel(key)} numbers to Anthropic with your API key: totals, categories, budgets, biggest expenses, income, goals, debts and net worth${extra}.`;
+        return `${lead} your ${monthLabel(key)} numbers${compare} to Anthropic with your API key: ` +
+            `totals, categories, budgets, your biggest expenses and income (with their titles), goals, ` +
+            `debts (with the other person's name) and net worth${extra}.`;
     }
 
     // ------------------------------------------------------------------
@@ -410,10 +428,17 @@
 
     const writeButton = (busy) => `
         <button type="button" class="btn btn-outline" data-review-ai="write"${busy ? ' disabled' : ''}>
-            <i class="fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}" aria-hidden="true"></i> Write my review with Claude
+            <i class="fa-solid ${busy ? 'fa-spinner fa-spin' : 'fa-wand-magic-sparkles'}" aria-hidden="true"></i> ${busy ? 'Writing…' : 'Write my review with Claude'}
         </button>`;
 
-    let job = null;    // the write-up being streamed: { month, text, stream, rewrite }
+    // Text that is still arriving: hide a "**heading" whose closing "**" hasn't come yet,
+    // so the reader never sees raw markers.
+    function partial(text) {
+        const marks = text.split('**').length - 1;
+        return marks % 2 ? text.slice(0, text.lastIndexOf('**')) : text;
+    }
+
+    let job = null;    // the write-up being streamed: { month, text, stream, rewrite, background }
     let notice = null; // what happened to the last attempt: { month, text }
 
     slot.innerHTML = '<div class="review-ai-body"></div><p class="sr-only" role="status"></p>';
@@ -446,8 +471,8 @@
         }
         if (running) {
             parts.push(`
-                <div class="review-ai-text" aria-live="polite" aria-busy="true">${running.text
-                    ? writeupHtml(running.text)
+                <div class="review-ai-text" aria-live="polite" aria-busy="true">${partial(running.text).trim()
+                    ? writeupHtml(partial(running.text))
                     : `<p class="review-ai-typing">Claude is reading your ${escapeHtml(monthLabel(key))} numbers…</p>`}</div>
                 <div class="review-ai-actions">
                     ${writeButton(true)}
@@ -461,9 +486,10 @@
                 <div class="review-ai-foot">
                     <span>Written by Claude${when ? ` on ${escapeHtml(when)}` : ''}</span>
                     ${isStale(key, summary) ? `<span class="review-ai-stale"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i> Your numbers for this month have changed since this was written</span>` : ''}
-                    ${ready ? `<button type="button" class="btn btn-text" data-review-ai="write" title="Sends this month's numbers to Anthropic again">Rewrite</button>` : ''}
+                    ${ready ? `<button type="button" class="btn btn-text" data-review-ai="write">Rewrite</button>` : ''}
                 </div>
-                <p class="review-ai-fine">${NOT_ADVICE}</p>`);
+                <p class="review-ai-fine">${NOT_ADVICE}</p>
+                ${ready ? `<p class="review-ai-fine">${escapeHtml(privacyLine(key, 'Rewrite sends'))}</p>` : ''}`);
         } else {
             parts.push(`
                 <div class="review-ai-actions">${writeButton(false)}</div>
@@ -485,10 +511,14 @@
         return (message.content || []).filter(b => b && b.type === 'text').map(b => b.text || '').join('').trim();
     }
 
+    const modalOpen = () => modal.classList.contains('active');
+
     function fail(month, text) {
         notice = { month, text };
         render();
         announce(text);
+        // Saved with the form while Claude was writing: the review is closed, so say it here.
+        if (!modalOpen()) showToast(text, 'warning');
     }
 
     // Drop the current write-up without saving anything. The stream's own error
@@ -496,6 +526,7 @@
     function cancel() {
         const current = job;
         job = null;
+        announce('');
         if (current && current.stream) {
             try { current.stream.abort(); } catch (e) { /* already finished */ }
         }
@@ -533,7 +564,7 @@
                 if (job !== mine) return;
                 mine.text += delta;
                 const box = body.querySelector('.review-ai-text');
-                if (box) box.innerHTML = writeupHtml(mine.text);
+                if (box && partial(mine.text).trim()) box.innerHTML = writeupHtml(partial(mine.text));
             });
             final = await stream.finalMessage();
         } catch (err) {
@@ -566,6 +597,7 @@
         });
         render();
         announce(`Claude's review of ${monthLabel(month)} is ready.`);
+        if (!modalOpen()) showToast(`Claude's review of ${monthLabel(month)} is ready and saved with your review.`, 'success');
         try { updateDashboard(); } catch (e) { /* the dashboard catches up next time it renders */ }
     }
 
@@ -592,7 +624,11 @@
     renderReviewModal = function () {
         baseRenderReviewModal.apply(this, arguments);
         try {
-            if (job && job.month !== reviewMonthKey) cancel(); // another month: drop the old write-up
+            if (job && job.month !== reviewMonthKey) { // another month: drop the old write-up
+                const { month, background } = job;
+                cancel();
+                if (background) showToast(`Stopped Claude's ${monthLabel(month)} write-up, so it wasn't saved.`, 'warning');
+            }
             if (!job) notice = null;
             render();
         } catch (e) {
@@ -600,17 +636,33 @@
         }
     };
 
+    // "Save Review" closes the modal too. Saving means "keep this", so a write-up that is
+    // still arriving carries on and is added to the saved review when it's done. Runs in
+    // the capture phase, before app.js's submit handler closes the modal.
+    let closingBySave = false;
+    document.addEventListener('submit', (e) => {
+        if (e.target !== document.getElementById('review-form')) return;
+        closingBySave = true;
+        setTimeout(() => { closingBySave = false; }, 0);
+    }, true);
+
     let isOpen = modal.classList.contains('active');
     new MutationObserver(() => {
         const nowOpen = modal.classList.contains('active');
         if (nowOpen === isOpen) return;
         isOpen = nowOpen;
+        const bySave = closingBySave;
+        closingBySave = false;
         if (nowOpen) {
+            if (job) job.background = false; // back on screen: closing with X stops it again
             // The modal focuses its first field when it opens, which would now be our
             // button. Keep the reflection box first, as it was before this section.
             queueMicrotask(() => {
                 if (body.contains(document.activeElement)) document.getElementById('review-note')?.focus();
             });
+        } else if (bySave && job) {
+            job.background = true;
+            showToast(`Claude is still writing your ${monthLabel(job.month)} review. It will be added to the review when it's done.`, 'success');
         } else {
             // Closed mid-write: stop paying for a write-up nobody will see.
             cancel();
