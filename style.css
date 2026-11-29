@@ -3687,5 +3687,29 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 /* ==========================================================================
    Reminders & notifications (online-reminders.js)
    ========================================================================== */
+#reminders-settings-form .form-row-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 1.25rem;
+}
+#reminders-settings-form .form-group { min-width: 0; margin-bottom: 0; }
+#reminders-settings-form select { width: 100%; }
+.reminders-note {
+    margin: calc(-1 * var(--space-2)) 0 1.25rem;
+    padding: var(--space-3) var(--space-4);
+    border-left: 3px solid var(--color-accent);
+    border-radius: 8px;
+    background: var(--tint-2);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+.reminders-note.is-warning {
+    border-left-color: var(--color-warning);
+    background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+}
+#reminders-settings-form.is-unsupported > :not(.reminders-note) { display: none; }
+@media (max-width: 420px) {
+    #reminders-settings-form .form-row-2 { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* END: reminders */
