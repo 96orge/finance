@@ -3352,24 +3352,38 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 .st-cat { grid-area: cat; min-width: 0; }
 .st-money { grid-area: money; display: flex; gap: var(--space-1); min-width: 0; }
 .st-row .st-type { width: 4.25rem; flex: none; padding-right: 0.3rem; }
-.st-row .st-amount { flex: 1; min-width: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-amount-wrap { flex: 1; min-width: 0; }
+.st-amount-wrap .input-prefix { left: 0.55rem; font-size: var(--text-sm); }
+.st-row .st-amount-wrap .st-amount { min-width: 0; padding-left: 1.5rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-row.is-in .st-amount, .st-row.is-in .st-type { color: var(--color-success); }
 .st-desc { grid-area: desc; min-width: 0; font-size: var(--text-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-flags { grid-area: flags; display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
 .st-flags:empty { display: none; }
 .st-flag {
-    display: inline-flex;
-    align-items: baseline;
-    gap: var(--space-1);
+    /* inline-block, not flex: a flex chip turns each text node into its own column and splits words */
+    display: inline-block;
     max-width: 100%;
     padding: 2px var(--space-2);
     font-size: var(--text-xs);
     color: var(--color-warning);
     background: color-mix(in srgb, var(--color-warning) 12%, transparent);
     border-radius: 999px;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    line-height: 1.5;
 }
+.st-flag > i { margin-right: var(--space-1); }
 .st-flag-danger { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, transparent); }
+.st-heading:focus:not(:focus-visible) { outline: none; }
+.st-confirm {
+    margin-top: var(--space-4);
+    padding: var(--space-4);
+    background: var(--tint-1);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--border-radius-sm);
+}
+.st-confirm-text { font-size: var(--text-sm); color: var(--text-primary); line-height: 1.5; }
+.st-confirm-text:focus:not(:focus-visible) { outline: none; }
+.st-confirm .st-actions { margin-top: var(--space-3); }
 .st-empty-filter { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 
 .st-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-3) var(--space-5); margin-top: var(--space-4); }
@@ -3380,10 +3394,10 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
     .st-row {
         grid-template-columns: 22px auto minmax(0, 1fr);
         grid-template-areas:
-            "inc money money"
+            "inc date desc"
             "inc title title"
             "inc cat cat"
-            "inc date desc"
+            "inc money money"
             "inc flags flags";
         padding: var(--space-2);
         contain-intrinsic-size: auto 170px;
@@ -3393,7 +3407,7 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
     .st-date { font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
     .st-totals strong { font-size: var(--text-lg); }
     .st-actions .btn-primary { flex: 1 1 100%; order: 2; }
-    .st-actions #st-discard { order: 1; }
+    .st-actions .btn-text { order: 1; }
 }
 
 /* END: statement import */

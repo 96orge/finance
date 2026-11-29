@@ -71,6 +71,43 @@ async function noHorizontalOverflow(page) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
+// A streamed reply split into many small text deltas, like a real long answer.
+function chunkedStream(text, size) {
+    const events = [['message_start', { type: 'message_start', message: { ...claudeMessage(''), content: [], stop_reason: null } }],
+        ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }]];
+    for (let k = 0; k < text.length; k += size) {
+        events.push(['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: text.slice(k, k + size) } }]);
+    }
+    events.push(['content_block_stop', { type: 'content_block_stop', index: 0 }],
+        ['message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 10 } }],
+        ['message_stop', { type: 'message_stop' }]);
+    return events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+}
+
+// A long Moniepoint-style export: `count` rows in August with running balances that add up.
+function longCsv(count, extra = []) {
+    const lines = ['Transaction Date,Transaction Details,Money Out,Money In,Balance'];
+    let balance = 500000;
+    for (let i = 0; i < count; i++) {
+        const out = i % 5 !== 0;
+        const amt = 1000 + (i % 500);
+        balance += out ? -amt : amt;
+        const day = String(1 + (i % 28)).padStart(2, '0');
+        lines.push(`${day}-Aug-2026,"POS PURCHASE AT A VERY LONG MERCHANT NAME THAT GOES ON AND ON ${i} LAGOS NIGERIA",${out ? amt : ''},${out ? '' : amt},${balance.toFixed(2)}`);
+    }
+    extra.forEach(([date, desc, amt]) => { balance -= amt; lines.push(`${date},${desc},${amt},,${balance.toFixed(2)}`); });
+    return lines.join('\n');
+}
+
+// Every text the status region showed, in order (each setStatus replaces its text node).
+async function recordStatus(page) {
+    await page.evaluate(() => {
+        window.__statusLog = [];
+        new MutationObserver((records) => records.forEach(r => r.addedNodes.forEach(n => window.__statusLog.push(n.textContent))))
+            .observe(document.getElementById('statement-status'), { childList: true });
+    });
+}
+
 test('statement helpers read tricky amounts, dates and CSV layouts', async ({ page }) => {
     await openApp(page, RICH_STATE);
     const r = await page.evaluate(() => {
@@ -111,6 +148,57 @@ test('statement helpers read tricky amounts, dates and CSV layouts', async ({ pa
     expect(r.gtbHeader).toMatchObject({ headerIndex: 3, date: 0, description: 2, reference: 3, debit: 4, credit: 5, balance: 6, amount: -1 });
     expect(r.amountOnly).toMatchObject({ date: 0, description: 1, amount: 2, type: 3, balance: 4, debit: -1, credit: -1 });
     expect(r.noHeader).toBeNull();
+});
+
+test('statement helpers keep "Total" payees, read DR/CR Amount headers and pair duplicates one to one', async ({ page }) => {
+    await openApp(page, RICH_STATE);
+    const r = await page.evaluate(() => {
+        const S = window.steadyStatements;
+        const pick = (ex) => ex.rows.map(x => [x.description, x.type, x.amount]);
+        const totals = S.extractCsvStatement([
+            'Trans Date,Narration,Debit,Credit,Balance',
+            '01/09/2026,Opening Balance,,,"10,000.00"',
+            '02/09/2026,POS PURCHASE SHOPRITE,"1,000.00",,"9,000.00"',
+            '03/09/2026,TOTAL NIGERIA PLC FUEL LEKKI,"5,000.00",,"4,000.00"',
+            'SUM TOTAL,,"6,000.00",,',
+        ].join('\n'));
+        const kuda = S.extractCsvStatement([
+            'Date/Time,Money In,Money Out,Category,To / From,Description,Balance',
+            '02/09/2026 10:00,,"3,000.00",fuel,Total Energies,Card payment,"7,000.00"',
+            '03/09/2026 11:00,"2,000.00",,transfer,Chidi,Refund,"9,000.00"',
+            'Total,"2,000.00","3,000.00",,,,',
+        ].join('\n'));
+        const drcr = S.extractCsvStatement([
+            'Tran Date,Narration,DR Amount,CR Amount,Balance',
+            '02/09/2026,POS SPAR,"1,000.00",,"49,000.00"',
+            '03/09/2026,SALARY,,"50,000.00","99,000.00"',
+        ].join('\n'));
+        const stamp = { type: 'expense', amount: 50 };
+        const dups = S.matchDuplicates(
+            ['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-05'].map(date => ({ ...stamp, date })),
+            [{ id: 'tx-stamp', title: 'Stamp duty', type: 'expense', amount: 50, date: '2026-09-02', accountId: null }], null);
+        return {
+            totals: { rows: pick(totals), dropped: totals.dropped, closing: totals.closing, bad: totals.bad },
+            kuda: { rows: pick(kuda), dropped: kuda.dropped },
+            drcrCols: S.detectColumns([['Tran Date', 'Narration', 'DR Amount', 'CR Amount', 'Balance']]),
+            amountCr: S.detectColumns([['Date', 'Details', 'Amount (DR)', 'Amount (CR)']]),
+            twoAmounts: S.detectColumns([['Date', 'Details', 'Amount 1', 'Amount 2']]),
+            drcr: { rows: pick(drcr), dropped: drcr.dropped },
+            dups: dups.map(d => (d ? d.id : null)),
+            looks: [S.looksLikeStatementText('02 Sep 2026  UBER  1,500.00'), S.looksLikeStatementText('Shopping list: eggs, bread\nCall mum')],
+        };
+    });
+    // A dated "TOTAL ..." row is a real fuel purchase; the undated "SUM TOTAL" row is skipped.
+    expect(r.totals).toEqual({ rows: [['POS PURCHASE SHOPRITE', 'expense', 1000], ['TOTAL NIGERIA PLC FUEL LEKKI', 'expense', 5000]], dropped: 0, closing: 4000, bad: [] });
+    expect(r.kuda.rows).toEqual([['Card payment', 'expense', 3000], ['Refund', 'income', 2000]]);
+    expect(r.kuda.dropped).toBe(0);
+    expect(r.drcrCols).toMatchObject({ debit: 2, credit: 3, amount: -1, balance: 4 });
+    expect(r.amountCr).toMatchObject({ debit: 2, credit: 3, amount: -1 });
+    expect(r.twoAmounts).toBeNull(); // no way to tell which column is the signed amount
+    expect(r.drcr).toEqual({ rows: [['POS SPAR', 'expense', 1000], ['SALARY', 'income', 50000]], dropped: 0 });
+    // One hand-logged ₦50 charge explains one statement row (the same day), not all four.
+    expect(r.dups).toEqual([null, 'tx-stamp', null, null]);
+    expect(r.looks).toEqual([true, false]);
 });
 
 test('a GTBank CSV is checked, flagged and imported only when you press Import', async ({ page }) => {
@@ -337,23 +425,18 @@ test('a long statement is categorised in batches and fits a 360px phone screen',
     await page.setViewportSize({ width: 360, height: 760 });
     await openApp(page, RICH_STATE, { connections: KEY });
     await goToTab(page, 'assistant');
-    const lines = ['Transaction Date,Transaction Details,Money Out,Money In,Balance'];
-    let balance = 500000;
-    for (let i = 0; i < 200; i++) {
-        const out = i % 5 !== 0;
-        const amt = 1000 + i;
-        balance += out ? -amt : amt;
-        const day = String(1 + (i % 28)).padStart(2, '0');
-        lines.push(`${day}-Aug-2026,"POS PURCHASE AT A VERY LONG MERCHANT NAME THAT GOES ON AND ON ${i} LAGOS NIGERIA",${out ? amt : ''},${out ? '' : amt},${balance.toFixed(2)}`);
-    }
-    await upload(page, 'moniepoint.csv', 'text/csv', lines.join('\n'));
-    await expect(page.locator('.st-row')).toHaveCount(200);
+    // The last row duplicates RICH_STATE's Netflix (5 Sep), so a flag chip shows at phone width.
+    await upload(page, 'moniepoint.csv', 'text/csv', longCsv(200, [['06-Sep-2026', 'NETFLIX.COM', 4400]]));
+    await expect(page.locator('.st-row')).toHaveCount(201);
 
-    expect(requests).toHaveLength(2); // 150 + 50
+    expect(requests).toHaveLength(2); // 150 + 51
     const sentIndexes = requests.flatMap(rowsFrom).map(r => r.i).sort((a, b) => a - b);
-    expect(sentIndexes).toEqual(Array.from({ length: 200 }, (_, i) => i));
+    expect(sentIndexes).toEqual(Array.from({ length: 201 }, (_, i) => i));
     await expect(page.locator('.st-recon')).toHaveText(/Matches the statement's balances/);
     await expect(page.locator('#st-import')).toHaveText(/Import 200 transactions/);
+    // The finished review is announced and takes focus.
+    await expect(page.locator('#statement-status')).toHaveText("Ready to check: 201 transactions, 1 flagged. Matches the statement's balances.");
+    await expect(page.locator('#st-review-heading')).toBeFocused();
 
     await page.locator('.st-row').first().scrollIntoViewIfNeeded();
     await noHorizontalOverflow(page);
@@ -361,4 +444,168 @@ test('a long statement is categorised in batches and fits a 360px phone screen',
     expect(rowBox.x + rowBox.width).toBeLessThanOrEqual(360);
     const importBox = await page.locator('#st-import').boundingBox();
     expect(importBox.x + importBox.width).toBeLessThanOrEqual(360);
+
+    // The flag chip wraps between words, never inside one ("Netfli / x").
+    const netflix = row(page, 'NETFLIX.COM');
+    await netflix.scrollIntoViewIfNeeded();
+    await expect(netflix).toContainText('Possible duplicate of Netflix on 5 Sep 2026');
+    const strong = await netflix.locator('.st-flag strong').evaluate(s => ({
+        rects: s.getClientRects().length, height: s.getBoundingClientRect().height, font: parseFloat(getComputedStyle(s).fontSize),
+    }));
+    expect(strong.rects).toBe(1);
+    expect(strong.height).toBeLessThan(strong.font * 2); // one line tall
+    const flagBox = await netflix.locator('.st-flag').boundingBox();
+    expect(flagBox.x + flagBox.width).toBeLessThanOrEqual(360);
+    // Each row's controls are named after that row; amounts carry the ₦ sign.
+    await expect(netflix.locator('[data-f="include"]')).toHaveAccessibleName(/^Import \d\d Sep 26 NETFLIX\.COM$/);
+    await expect(netflix.locator('[data-f="include"]')).toHaveAccessibleDescription(/Money out ₦4,400\.00 Possible duplicate of Netflix/);
+    await expect(netflix.locator('.input-prefix')).toHaveText('₦');
+    const amountBox = await netflix.locator('[data-f="amount"]').boundingBox();
+    expect(amountBox.x + amountBox.width).toBeLessThanOrEqual(360);
+    await noHorizontalOverflow(page);
+});
+
+test('more than 1,500 rows asks before spending many requests', async ({ page }) => {
+    const requests = [];
+    await mock(page, 'https://api.anthropic.com/**', categoriser(requests));
+    await openApp(page, RICH_STATE, { connections: KEY });
+    await goToTab(page, 'assistant');
+    await upload(page, 'opay-year.csv', 'text/csv', longCsv(1600));
+    await expect(page.locator('#st-confirm-text')).toContainText('takes 11 requests to Claude');
+    await expect(page.locator('#st-confirm-send')).toHaveText('Categorise 1600 transactions');
+    expect(requests).toHaveLength(0);
+    await page.locator('#st-confirm-cancel').click();
+    await expect(page.locator('#statement-status')).toHaveText('Nothing was sent.');
+    await expect(page.locator('#statement-pick')).toBeFocused();
+    expect(requests).toHaveLength(0);
+});
+
+test('a CSV without recognisable headings is sent whole only after you say yes', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const requests = [];
+    const reply = {
+        bankName: 'UBA', accountName: null, periodStart: null, periodEnd: null, openingBalance: 100000, closingBalance: 148500,
+        transactions: [
+            { date: '2026-09-02', description: 'UBER TRIP', title: 'Uber', type: 'expense', amount: 1500, balanceAfter: 98500, categoryId: 'cat-transport', likelyTransfer: false },
+            { date: '2026-09-03', description: 'SALARY', title: 'Salary', type: 'income', amount: 50000, balanceAfter: 148500, categoryId: 'cat-salary', likelyTransfer: false },
+        ],
+    };
+    await mock(page, 'https://api.anthropic.com/**', (route) => {
+        requests.push(route.request().postDataJSON());
+        return streamReply(JSON.stringify(reply))(route);
+    });
+    await openApp(page, RICH_STATE, { connections: KEY });
+    await goToTab(page, 'assistant');
+    // The privacy line says a whole CSV is only sent after asking.
+    await expect(page.locator('.statement-hint')).toContainText('only if you say yes');
+    await expect(page.locator('.statement-hint')).toContainText('account and category names');
+
+    // Not a statement at all: no question, nothing sent.
+    await upload(page, 'notes.txt', 'text/plain', 'Shopping list: eggs, bread, milk\nCall mum on Sunday\n');
+    await expect(page.locator('#statement-status')).toContainText('No transactions were found in that file');
+    await expect(page.locator('#st-confirm-send')).toHaveCount(0);
+
+    const text = 'ACCOUNT NAME ADA OBI ACCOUNT NO 0123456789\n02 Sep 2026  UBER TRIP  1,500.00  98,500.00\n03 Sep 2026  SALARY  50,000.00  148,500.00\n';
+    await upload(page, 'uba.csv', 'text/csv', text);
+    await expect(page.locator('#statement-status')).toContainText("Couldn't find the column headings");
+    await expect(page.locator('#st-confirm-text')).toContainText('including any name, account number and balances');
+    await expect(page.locator('#st-confirm-text')).toBeFocused();
+    await page.locator('#st-confirm-cancel').click();
+    await expect(page.locator('#statement-status')).toHaveText('Nothing was sent.');
+    expect(requests).toHaveLength(0);
+
+    // The same file again: the picker was cleared, so it is read again.
+    await expect(page.locator('#statement-file')).toHaveValue('');
+    await upload(page, 'uba.csv', 'text/csv', text);
+    await page.locator('#st-confirm-send').click();
+    await expect(page.locator('.st-row')).toHaveCount(2);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].stream).toBe(true);
+    expect(requests[0].messages[0].content[0]).toEqual({ type: 'document', source: { type: 'text', media_type: 'text/plain', data: text } });
+    await expect(page.locator('.st-recon')).toHaveText(/Matches the statement's balances/);
+    await expect(row(page, 'UBER TRIP').locator('[data-f="categoryId"]')).toHaveValue('cat-transport');
+    expect(errors).toEqual([]);
+});
+
+test('if some categorising batches fail the rest still open; if all fail nothing is saved', async ({ page }) => {
+    let failAll = false;
+    await mock(page, 'https://api.anthropic.com/**', (route) => {
+        const body = route.request().postDataJSON();
+        if (failAll) return json(route, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, 401);
+        if (rowsFrom(body)[0].i >= 150) return json(route, { type: 'error', error: { type: 'invalid_request_error', message: 'bad' } }, 400);
+        return categoriser([])(route);
+    });
+    await openApp(page, RICH_STATE, { connections: KEY });
+    const before = await storedState(page);
+    await goToTab(page, 'assistant');
+    await upload(page, 'moniepoint.csv', 'text/csv', longCsv(200));
+    await expect(page.locator('.st-row')).toHaveCount(200);
+    await expect(page.locator('#st-summary')).toContainText('Claude didn\'t categorise 50 rows, so they\'re marked "Not categorised - check".');
+    await expect(page.locator('#st-flag-count')).toHaveText('50');
+    await expect(page.locator('.st-flag', { hasText: 'Not categorised - check' })).toHaveCount(50);
+
+    failAll = true;
+    await upload(page, 'moniepoint.csv', 'text/csv', longCsv(200));
+    await expect(page.locator('#statement-status')).toContainText("Couldn't read the statement: your Anthropic API key was rejected");
+    await expect(page.locator('.st-row')).toHaveCount(0);
+    await expect(page.locator('#statement-pick')).toBeEnabled();
+    await expect(page.locator('#statement-file')).toHaveValue(''); // choosing the same file again works
+    expect((await storedState(page)).transactions).toHaveLength(before.transactions.length);
+});
+
+test('a streamed PDF shows a running count while the controls are disabled', async ({ page }) => {
+    let release;
+    const gate = new Promise(r => { release = r; });
+    const tx = (d, desc, amount, bal) => ({ date: d, description: desc, title: desc, type: 'expense', amount, balanceAfter: bal, categoryId: 'cat-misc', likelyTransfer: false });
+    const reply = JSON.stringify({
+        bankName: 'Zenith Bank', accountName: null, periodStart: '2026-09-01', periodEnd: '2026-09-04', openingBalance: 10000, closingBalance: 9400,
+        transactions: [tx('2026-09-02', 'SMS ALERT', 100, 9900), tx('2026-09-03', 'STAMP DUTY', 50, 9850), tx('2026-09-04', 'AIRTIME', 450, 9400)],
+    });
+    // 5-character deltas split '"date"' across chunk boundaries.
+    expect(reply.split('"date"').length - 1).toBe(3);
+    await mock(page, 'https://api.anthropic.com/**', async (route) => {
+        await gate;
+        return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'text/event-stream' }, body: chunkedStream(reply, 5) });
+    });
+    await openApp(page, RICH_STATE, { connections: KEY });
+    await goToTab(page, 'assistant');
+    await recordStatus(page);
+    await upload(page, 'zenith.pdf', 'application/pdf', PDF_BYTES);
+    await expect(page.locator('#statement-status')).toHaveText('Reading your statement... Long statements can take a minute.');
+    await expect(page.locator('#statement-pick')).toBeDisabled();
+    await expect(page.locator('#statement-file')).toBeDisabled();
+    release();
+    await expect(page.locator('.st-row')).toHaveCount(3);
+    await expect(page.locator('#statement-pick')).toBeEnabled();
+    const log = await page.evaluate(() => window.__statusLog);
+    const counts = log.filter(t => /so far/.test(t));
+    expect(counts).toEqual([
+        'Reading your statement... Found 1 transaction so far.',
+        'Reading your statement... Found 2 transactions so far.',
+        'Reading your statement... Found 3 transactions so far.',
+    ]);
+});
+
+test('an account deleted while the review is open is not used for the import', async ({ page }) => {
+    await mock(page, 'https://api.anthropic.com/**', categoriser([]));
+    await openApp(page, RICH_STATE, { connections: KEY });
+    const before = await storedState(page);
+    await goToTab(page, 'assistant');
+    await upload(page, 'statement.csv', 'text/csv', GTB_CSV);
+    await expect(page.locator('.st-row')).toHaveCount(7);
+    await page.locator('#st-account').selectOption('acc-palm');
+    await page.evaluate(() => { state.accounts = state.accounts.filter(a => a.id !== 'acc-palm'); saveData(); });
+
+    await page.locator('#st-import').click();
+    await expect(page.locator('#statement-status')).toContainText('The account you chose no longer exists');
+    await expect(page.locator('#st-account')).toHaveValue('');
+    await expect(page.locator('#st-account option[value="acc-palm"]')).toHaveCount(0);
+    expect((await storedState(page)).transactions).toHaveLength(before.transactions.length);
+
+    await page.locator('#st-import').click();
+    await expect(page.locator('#toast-container')).toContainText('Imported');
+    await expect(page.locator('#statement-pick')).toBeFocused();
+    const added = (await storedState(page)).transactions.filter(t => !before.transactions.some(b => b.id === t.id));
+    expect(added.length).toBeGreaterThan(0);
+    expect(added.every(t => t.accountId === null)).toBe(true);
 });

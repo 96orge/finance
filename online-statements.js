@@ -13,8 +13,13 @@
 (function () {
     'use strict';
 
-    const MAX_PDF_BYTES = 24 * 1024 * 1024;   // base64 grows by 4/3; requests are capped at 32 MB
+    // base64 grows by 4/3 and requests are capped at 32 MB (32,000,000 bytes):
+    // 23 MB of PDF is about 30.7 MB of base64, which leaves room for the prompt and schema.
+    const MAX_PDF_BYTES = 23 * 1000 * 1000;
+    const PDF_TOO_BIG = 'That PDF is too big to send (over 23 MB). Export a shorter period, such as one month, and try again.';
+    const MAX_CSV_BYTES = 5 * 1000 * 1000;
     const MAX_TEXT_DOC_CHARS = 150000;        // a header-less CSV sent to Claude as plain text
+    const CONFIRM_ABOVE_REQUESTS = 10;        // ask before categorising more than 1,500 rows
     const BATCH_SIZE = 150;
     const PARALLEL_BATCHES = 3;
     const BALANCE_TOLERANCE = 0.01;           // per-row check: printed balances are to the kobo
@@ -109,29 +114,41 @@
     // Roles that may also match loosely ("Transaction Date/Time" contains "transaction date").
     const LOOSE_ROLES = new Set(['date', 'balance', 'debit', 'credit', 'amount', 'description', 'reference']);
 
+    // "DR Amount", "Amount (CR)", "Dr Amt": a short dr/cr word next to an amount word.
+    const SHORT_SIDE = { debit: 'dr', credit: 'cr' };
+    const AMOUNT_WORD_RE = /(^| )(amount|amt|value)( |$)/;
+
     function matchHeaderRow(row) {
         const cells = row.map(normHeader);
         if (cells.filter(Boolean).length < 3) return null;
         const used = new Set();
         const cols = {};
+        let looseAmounts = 0;
         for (const role of ['type', 'date', 'balance', 'debit', 'credit', 'amount', 'description', 'reference']) {
             const syns = HEADER_SYNONYMS[role];
             let best = -1;
             let bestRank = Infinity;
+            let looseHits = 0;
             cells.forEach((c, idx) => {
                 if (!c || used.has(idx)) return;
                 let rank = syns.indexOf(c);
                 // Loose matches never take a date column ("Value Date") for anything but the date.
-                if (rank === -1 && LOOSE_ROLES.has(role) && (role === 'date' || !/(date|time|dt)/.test(c))) {
+                if (rank === -1 && LOOSE_ROLES.has(role) && (role === 'date' || !/\b(date|time|dt)\b/.test(c))) {
                     const words = ` ${c} `;
                     const loose = syns.findIndex(s => s.length > 2 && words.includes(` ${s} `));
                     if (loose !== -1) rank = 100 + loose;
+                    else if (SHORT_SIDE[role] && AMOUNT_WORD_RE.test(c) && words.includes(` ${SHORT_SIDE[role]} `)
+                        && !words.includes(` ${SHORT_SIDE[role === 'debit' ? 'credit' : 'debit']} `)) rank = 150;
+                    if (rank !== -1) looseHits++;
                 }
                 if (rank !== -1 && rank < bestRank) { bestRank = rank; best = idx; }
             });
+            if (role === 'amount' && bestRank >= 100 && bestRank !== Infinity) looseAmounts = looseHits;
             cols[role] = best;
             if (best !== -1) used.add(best);
         }
+        // Two loose "amount" columns ("Amount 1", "Amount 2") and no debit/credit: which one is signed is a guess.
+        if (looseAmounts > 1 && cols.debit === -1 && cols.credit === -1) cols.amount = -1;
         // A type column only means something next to a single amount column.
         if (cols.amount === -1 && cols.type !== -1 && (cols.debit !== -1 || cols.credit !== -1)) cols.type = -1;
         if (cols.date === -1 || (cols.debit === -1 && cols.credit === -1 && cols.amount === -1)) return null;
@@ -322,6 +339,33 @@
             && (!accountId || !t.accountId || t.accountId === accountId)) || null;
     }
 
+    /**
+     * Pair statement rows with existing transactions one to one: each existing transaction
+     * explains at most one row (closest date first), so one hand-logged ₦50 stamp duty
+     * doesn't mark every ₦50 charge that week as a duplicate. Returns [transaction|null] per row.
+     */
+    function matchDuplicates(rows, transactions, accountId) {
+        const pairs = [];
+        const txs = (transactions || []).filter(t => typeof t.date === 'string' && (!accountId || !t.accountId || t.accountId === accountId));
+        rows.forEach((r, ri) => {
+            if (!(r.amount > 0) || !r.date) return;
+            txs.forEach((t, ti) => {
+                if (t.type !== r.type || Math.abs(Number(t.amount) - r.amount) > 0.01) return;
+                const gap = Math.abs(dayNum(t.date) - dayNum(r.date));
+                if (gap <= 3) pairs.push([gap, ri, ti]);
+            });
+        });
+        pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+        const out = rows.map(() => null);
+        const usedTx = new Set();
+        pairs.forEach(([, ri, ti]) => {
+            if (out[ri] || usedTx.has(ti)) return;
+            out[ri] = txs[ti];
+            usedTx.add(ti);
+        });
+        return out;
+    }
+
     const OWN_TRANSFER_RE = /\b(own account|own acct|self[- ]?transfer|transfer to self|trf to self|to self|from self|between (my )?accounts|wallet top[- ]?up|fund(ing)? (my )?wallet)\b/i;
     const looksLikeOwnTransfer = (desc) => OWN_TRANSFER_RE.test(String(desc || ''));
 
@@ -362,8 +406,10 @@
                 }
                 continue;
             }
-            if (r.some(c => TOTALS_RE.test(c))) continue;
             const date = parseDate(cell(r, cols.date), order);
+            // A totals row has no date of its own. A dated row is a transaction even if its
+            // narration starts with "Total" (TOTAL filling stations, "Total Energies").
+            if (!date && r.some(c => TOTALS_RE.test(c))) continue;
             let type = null;
             let amount = null;
             if (cols.debit >= 0 || cols.credit >= 0) {
@@ -630,6 +676,7 @@
     // 3. Review state (nothing here touches `state` until Import)
     // ==================================================================
     let review = null;
+    let pending = null;   // a question waiting for the user: { message, sendLabel, run }
     let busy = false;
 
     const liveAccounts = () => state.accounts.filter(a => !a.archived);
@@ -648,11 +695,13 @@
             && (!review.accountId || x.fromAccountId === review.accountId || x.toAccountId === review.accountId)) || null;
     }
 
-    function refreshDuplicates() {
-        review.rows.forEach(r => {
-            r.dup = findDuplicate(r, state.transactions, review.accountId);
+    /** Re-pair duplicates; untouched rows follow their flags, except `keep` (a row being edited). */
+    function refreshDuplicates(keep = null) {
+        const dups = matchDuplicates(review.rows, state.transactions, review.accountId);
+        review.rows.forEach((r, i) => {
+            r.dup = dups[i];
             r.xfer = r.transfer ? existingTransfer(r) : null;
-            if (!r.touched) r.include = !r.dup && !r.transfer;
+            if (!r.touched && r !== keep) r.include = !r.dup && !r.transfer;
         });
     }
 
@@ -687,6 +736,13 @@
         refreshDuplicates();
         refreshBalanceFlags();
         renderReview();
+        // Say the review is ready (the status region is live) and take keyboard focus to it.
+        const flagged = rows.filter(isFlagged).length;
+        const rec = reconcile(review.opening, review.closing, rows).status;
+        const recText = rec === 'ok' ? "Matches the statement's balances." : rec === 'mismatch' ? "Doesn't match the statement's balances." : 'No balances to check against.';
+        setStatus(`Ready to check: ${plural(rows.length, 'transaction')}${flagged ? `, ${flagged} flagged` : ''}. ${recText}`);
+        const heading = el('st-review-heading');
+        if (heading) heading.focus();
     }
 
     // ==================================================================
@@ -719,7 +775,7 @@
 
     function flagsHtml(r) {
         const f = [];
-        if (r.dup) f.push(`<span class="st-flag"><i class="fa-solid fa-clone" aria-hidden="true"></i> Possible duplicate of <strong>${escapeHtml(r.dup.title)}</strong> on ${escapeHtml(fmtDate(r.dup.date))}</span>`);
+        if (r.dup) f.push(`<span class="st-flag"><i class="fa-solid fa-clone" aria-hidden="true"></i> Possible duplicate of <strong>${escapeHtml(r.dup.title || 'a transaction')}</strong> on ${escapeHtml(fmtDate(r.dup.date))}</span>`);
         if (r.transfer) {
             f.push(r.xfer
                 ? `<span class="st-flag"><i class="fa-solid fa-right-left" aria-hidden="true"></i> Looks like a transfer between your own accounts, already recorded as a transfer on ${escapeHtml(fmtDate(r.xfer.date))}</span>`
@@ -742,20 +798,26 @@
 
     const rowClass = (r) => `st-row ${r.type === 'income' ? 'is-in' : 'is-out'}${isFlagged(r) ? ' is-flagged' : ''}${r.include ? '' : ' is-excluded'}`;
 
+    // Every row's controls point at that row's date and description (and flags), so a
+    // screen reader can tell "Import" on row 3 from "Import" on row 4.
     function rowHtml(r, i) {
+        const ctx = `st-date-${i} st-desc-${i}`;
         return `<li class="${rowClass(r)}" data-i="${i}">
-            <label class="st-include"><input type="checkbox" data-f="include" ${r.include ? 'checked' : ''}><span class="sr-only">Import this row</span></label>
-            <span class="st-date">${escapeHtml(shortDate(r.date))}</span>
-            <input type="text" class="st-title" data-f="title" value="${escapeHtml(r.title)}" aria-label="Title">
-            <select class="st-cat" data-f="categoryId" aria-label="Category">${catOptions(r.type, r.categoryId)}</select>
+            <label class="st-include"><input type="checkbox" data-f="include" ${r.include ? 'checked' : ''} aria-labelledby="st-inc-${i} ${ctx}" aria-describedby="st-amt-${i} st-flags-${i}"><span class="sr-only" id="st-inc-${i}">Import</span></label>
+            <span class="st-date" id="st-date-${i}">${escapeHtml(shortDate(r.date))}</span>
+            <input type="text" class="st-title" data-f="title" value="${escapeHtml(r.title)}" aria-label="Title" aria-describedby="${ctx}">
+            <select class="st-cat" data-f="categoryId" aria-label="Category" aria-describedby="${ctx}">${catOptions(r.type, r.categoryId)}</select>
             <span class="st-money">
-                <select class="st-type" data-f="type" aria-label="Money in or out"><option value="expense" ${r.type === 'expense' ? 'selected' : ''}>Out</option><option value="income" ${r.type === 'income' ? 'selected' : ''}>In</option></select>
-                <input type="number" class="st-amount" data-f="amount" min="0.01" step="0.01" inputmode="decimal" value="${r.amount.toFixed(2)}" aria-label="Amount in naira">
+                <select class="st-type" data-f="type" aria-label="Money in or out" aria-describedby="${ctx}"><option value="expense" ${r.type === 'expense' ? 'selected' : ''}>Out</option><option value="income" ${r.type === 'income' ? 'selected' : ''}>In</option></select>
+                <span class="input-prefix-wrapper st-amount-wrap"><span class="input-prefix" aria-hidden="true">₦</span><input type="number" class="st-amount" data-f="amount" min="0.01" step="0.01" inputmode="decimal" value="${r.amount.toFixed(2)}" aria-label="Amount in naira" aria-describedby="${ctx}"></span>
+                <span class="sr-only" id="st-amt-${i}">${escapeHtml(amountText(r))}</span>
             </span>
-            <span class="st-desc" title="${escapeHtml(r.description)}">${escapeHtml(r.description)}</span>
-            <span class="st-flags">${flagsHtml(r)}</span>
+            <span class="st-desc" id="st-desc-${i}" title="${escapeHtml(r.description)}">${escapeHtml(r.description)}</span>
+            <span class="st-flags" id="st-flags-${i}">${flagsHtml(r)}</span>
         </li>`;
     }
+
+    const amountText = (r) => `${r.type === 'income' ? 'Money in' : 'Money out'} ${formatNaira(r.amount)}`;
 
     function summaryHtml() {
         const rows = review.rows;
@@ -803,13 +865,23 @@
         const box = el('statement-review');
         if (!box) return;
         optionsCache = {};
-        if (!review) { box.innerHTML = ''; return; }
+        if (!review) {
+            box.innerHTML = pending ? `
+                <div class="st-confirm">
+                    <p class="st-confirm-text" id="st-confirm-text" tabindex="-1">${escapeHtml(pending.message)}</p>
+                    <div class="st-actions">
+                        <button type="button" class="btn-text" id="st-confirm-cancel">Cancel</button>
+                        <button type="button" class="btn btn-primary" id="st-confirm-send">${escapeHtml(pending.sendLabel)}</button>
+                    </div>
+                </div>` : '';
+            return;
+        }
         const accounts = liveAccounts();
         const accOptions = '<option value="">No account</option>' + accounts
             .map(a => `<option value="${escapeHtml(a.id)}" ${a.id === review.accountId ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('');
         box.innerHTML = `
             <div class="st-review">
-                <h3 class="smart-add-heading">Check your statement before importing</h3>
+                <h3 class="smart-add-heading st-heading" id="st-review-heading" tabindex="-1">Check your statement before importing</h3>
                 <div class="st-summary" id="st-summary">${summaryHtml()}</div>
                 <div class="st-account">
                     <label for="st-account">Which account is this statement for?</label>
@@ -839,6 +911,8 @@
         li.className = rowClass(r);
         li.querySelector('[data-f="include"]').checked = r.include;
         li.querySelector('.st-flags').innerHTML = flagsHtml(r);
+        const amt = el(`st-amt-${i}`);
+        if (amt) amt.textContent = amountText(r);
     }
 
     const importable = () => review.rows.filter(r => r.include && r.amount > 0);
@@ -890,10 +964,7 @@
             setStatus("That file isn't a readable PDF. Download the statement again from your bank's app or email and choose the PDF, or export it as CSV.", 'warn');
             return;
         }
-        if (bytes.length > MAX_PDF_BYTES) {
-            setStatus('That PDF is too big to send (over 24 MB). Export a shorter period, such as one month, and try again.', 'warn');
-            return;
-        }
+        if (bytes.length > MAX_PDF_BYTES) { setStatus(PDF_TOO_BIG, 'warn'); return; }
         if (latin1.decode(bytes).includes('/Encrypt')) {
             setStatus("This PDF is password-protected, so Claude can't read it. Open it with its password and choose Print > Save as PDF (or download it from your bank without a password), then import the new file.", 'warn');
             return;
@@ -911,11 +982,19 @@
                 : 'No transactions were found in that statement.', 'warn');
             return;
         }
-        setStatus('');
         startReview(ex, fileName, null, '');
     }
 
+    // A date-like and an amount-like token somewhere: worth asking Claude to read it.
+    const DATE_LIKE_RE = /\b(\d{1,2}[-/. ]+(\d{1,2}|[A-Za-z]{3,9})[-/., ]+\d{2,4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-z]{3,9}\.? \d{1,2},? \d{4})\b/;
+    const AMOUNT_LIKE_RE = /\d\.\d{2}\b|\d{1,3}(,\d{3})+/;
+    const looksLikeStatementText = (text) => DATE_LIKE_RE.test(text) && AMOUNT_LIKE_RE.test(text);
+
     async function importCsv(file) {
+        if (file.size > MAX_CSV_BYTES) {
+            setStatus('That file is too big to import (over 5 MB). Export a shorter period, such as one or two months, and try again.', 'warn');
+            return;
+        }
         setStatus('Reading your statement...');
         const buf = new Uint8Array(await file.arrayBuffer());
         let text = new TextDecoder('utf-8').decode(buf);
@@ -927,20 +1006,44 @@
         }
         const ex = extractCsvStatement(text, file.name);
         if (!ex.ok) {
-            // No header we recognise: let Claude read it as text, the way it reads a PDF.
+            // No header we recognise. Claude can read it as text, the way it reads a PDF,
+            // but that sends the whole file, so ask first.
+            if (!looksLikeStatementText(text)) {
+                setStatus("No transactions were found in that file. Choose your bank statement's CSV export, with its column headings (date, description, debit, credit).", 'warn');
+                return;
+            }
             if (text.length > MAX_TEXT_DOC_CHARS) {
                 setStatus("Couldn't find the column headings (date, description, debit, credit) in that file, and it's too big to send to Claude as text. Export it again with its header row, or export a shorter period.", 'warn');
                 return;
             }
-            setStatus("Couldn't find the column headings, so Claude is reading the file instead. This can take a minute.");
-            const doc = { type: 'document', source: { type: 'text', media_type: 'text/plain', data: text } };
-            finishModelImport(await extractWithClaude(doc, progress), file.name);
+            setStatus("Couldn't find the column headings (date, description, debit, credit) in that file.", 'warn');
+            askFirst(
+                'Send the whole file to Claude (Anthropic) to read, the way a PDF is read? Everything in it goes, including any name, account number and balances.',
+                'Send to Claude',
+                async () => {
+                    setStatus('Claude is reading the file... Long statements can take a minute.');
+                    const doc = { type: 'document', source: { type: 'text', media_type: 'text/plain', data: text } };
+                    finishModelImport(await extractWithClaude(doc, progress), file.name);
+                });
             return;
         }
         if (!ex.rows.length) {
             setStatus(ex.dropped ? `None of the ${plural(ex.dropped, 'row')} had a readable date and amount, so nothing was imported.` : 'No transactions were found in that file.', 'warn');
             return;
         }
+        const requests = Math.ceil(ex.rows.length / BATCH_SIZE);
+        if (requests > CONFIRM_ABOVE_REQUESTS) {
+            setStatus(`Found ${plural(ex.rows.length, 'transaction')}.`);
+            askFirst(
+                `Naming and categorising ${plural(ex.rows.length, 'transaction')} takes ${requests} requests to Claude, billed to your API key. Continue, or export a shorter period instead?`,
+                `Categorise ${plural(ex.rows.length, 'transaction')}`,
+                () => categoriseAndReview(ex, file.name));
+            return;
+        }
+        await categoriseAndReview(ex, file.name);
+    }
+
+    async function categoriseAndReview(ex, fileName) {
         const found = `Found ${plural(ex.rows.length, 'transaction')}. Claude is naming and categorising them`;
         setStatus(`${found}...`);
         const indexed = ex.rows.map((r, i) => ({ i, date: r.date, type: r.type, amount: r.amount, description: r.description }));
@@ -950,13 +1053,34 @@
         const note = missing
             ? `Claude didn't categorise ${plural(missing, 'row')}, so ${missing === 1 ? "it's" : "they're"} marked "Not categorised - check".`
             : '';
-        setStatus('');
-        startReview(ex, file.name, res.answers, note);
+        startReview(ex, fileName, res.answers, note);
+    }
+
+    /** Run one step of an import with the controls disabled; any failure becomes a calm message. */
+    async function runBusy(fn) {
+        setBusy(true);
+        try {
+            await fn();
+        } catch (err) {
+            setStatus(friendlyFailure(err), 'warn');
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    /** Stop and ask before something the user might not expect (sending a whole file, many requests). */
+    function askFirst(message, sendLabel, run) {
+        review = null;
+        pending = { message, sendLabel, run };
+        renderReview();
+        const text = el('st-confirm-text');
+        if (text) text.focus();
     }
 
     async function handleFile(file) {
         if (!file || busy) return;
         review = null;
+        pending = null;
         renderReview();
         if (!steadyOnline.aiReady()) { setStatus('Add your Anthropic API key in Data & Backup first.', 'warn'); return; }
         const name = String(file.name || '').toLowerCase();
@@ -965,15 +1089,10 @@
             return;
         }
         if (file.size === 0) { setStatus('That file is empty.', 'warn'); return; }
-        setBusy(true);
-        try {
-            if (name.endsWith('.pdf') || file.type === 'application/pdf') await importPdf(file);
-            else await importCsv(file);
-        } catch (err) {
-            setStatus(friendlyFailure(err), 'warn');
-        } finally {
-            setBusy(false);
-        }
+        const isPdf = name.endsWith('.pdf') || file.type === 'application/pdf';
+        // Check the size before reading anything into memory.
+        if (isPdf && file.size > MAX_PDF_BYTES) { setStatus(PDF_TOO_BIG, 'warn'); return; }
+        await runBusy(() => (isPdf ? importPdf(file) : importCsv(file)));
     }
 
     // ==================================================================
@@ -982,8 +1101,19 @@
     function importNow() {
         const chosen = importable();
         if (!chosen.length) return;
-        const accountId = review.accountId || null;
-        const acc = accountId ? state.accounts.find(a => a.id === accountId) : null;
+        // The data may have changed while the review was open (an account deleted, a backup restored).
+        const acc = review.accountId ? liveAccounts().find(a => a.id === review.accountId) : null;
+        if (review.accountId && !acc) {
+            review.accountId = '';
+            refreshDuplicates();
+            refreshBalanceFlags();
+            renderReview();
+            setStatus("The account you chose no longer exists, so nothing was imported yet. Choose the account again, then press Import.", 'warn');
+            el('st-account').focus();
+            return;
+        }
+        const accountId = acc ? acc.id : null;
+        chosen.forEach(r => { if (!catOk(r.categoryId, r.type)) r.categoryId = defaultCategory(r.type); });
         const setOpening = canSetOpening() && review.setOpening;
         chosen.forEach(r => {
             state.transactions.push({
@@ -1007,6 +1137,7 @@
         renderReview();
         setStatus('');
         el('statement-file').value = '';
+        el('statement-pick').focus();
         showToast(`Imported ${plural(chosen.length, 'transaction')}${acc ? ` to ${acc.name}` : ''}`, 'success');
     }
 
@@ -1020,6 +1151,8 @@
         el('statement-pick').addEventListener('click', () => input.click());
         input.addEventListener('change', () => {
             const file = input.files && input.files[0];
+            // Clear the picker so choosing the same file again (after an error) fires 'change'.
+            input.value = '';
             if (file) handleFile(file);
         });
 
@@ -1057,7 +1190,7 @@
                     if (!catOk(r.categoryId, r.type)) r.categoryId = defaultCategory(r.type);
                     li.querySelector('[data-f="categoryId"]').innerHTML = catOptions(r.type, r.categoryId);
                 }
-                r.dup = findDuplicate(r, state.transactions, review.accountId);
+                refreshDuplicates(r);
                 refreshBalanceFlags();
                 refreshAll();
                 return;
@@ -1070,12 +1203,27 @@
             if (review && li && e.target.dataset.f === 'title') review.rows[Number(li.dataset.i)].title = e.target.value;
         });
         box.addEventListener('click', (e) => {
+            if (pending && !busy && e.target.closest('#st-confirm-send')) {
+                const { run } = pending;
+                pending = null;
+                renderReview();
+                runBusy(run);
+                return;
+            }
+            if (pending && e.target.closest('#st-confirm-cancel')) {
+                pending = null;
+                renderReview();
+                setStatus('Nothing was sent.');
+                el('statement-pick').focus();
+                return;
+            }
             if (!review) return;
             if (e.target.closest('#st-discard')) {
                 review = null;
                 renderReview();
                 setStatus('');
                 input.value = '';
+                el('statement-pick').focus();
                 return;
             }
             if (e.target.closest('#st-import')) importNow();
@@ -1088,7 +1236,7 @@
     // Pure helpers, for tests and debugging.
     window.steadyStatements = {
         parseCsv, detectDelimiter, detectColumns, normHeader, parseAmount, parseDate, detectDateOrder,
-        checkBalances, reconcile, detectBank, matchAccount, findDuplicate, looksLikeOwnTransfer,
+        checkBalances, reconcile, detectBank, matchAccount, findDuplicate, matchDuplicates, looksLikeOwnTransfer, looksLikeStatementText,
         extractCsvStatement, fromModelStatement
     };
 })();
