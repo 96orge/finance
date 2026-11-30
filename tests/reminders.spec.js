@@ -305,6 +305,25 @@ test.describe('the service worker', () => {
     // Starting a service worker and showing notifications is slow on a busy machine.
     test.describe.configure({ timeout: 90000 });
 
+    // Headless Chromium has no notification tray: it closes a notification by itself
+    // about 25 s after showing it, where a browser keeps it in the tray until it's dealt
+    // with. A test on a busy machine can take longer than that between showing a reminder
+    // and reading the tray, so here notifications stay until closed, as in a real tray:
+    // the page and the worker's script both show them with requireInteraction.
+    const STAY_IN_TRAY = `{
+        const show = ServiceWorkerRegistration.prototype.showNotification;
+        ServiceWorkerRegistration.prototype.showNotification = function (title, options) {
+            return show.call(this, title, { ...options, requireInteraction: true });
+        };
+    }`;
+    test.beforeEach(async ({ context }) => {
+        await context.addInitScript(STAY_IN_TRAY);
+        await context.route('**/sw.js', async (route) => {
+            const response = await route.fetch();
+            await route.fulfill({ response, body: `${STAY_IN_TRAY}\n${await response.text()}` });
+        });
+    });
+
     // The page's clock is frozen, the worker's isn't: every check passes `now`.
     // A long reply timeout: on a busy machine the worker can take more than the default 10 s to answer.
     const check = (page, now) => page.evaluate((now) => window.steadyReminders.checkNow(now, { replyMs: 30000 }), now);

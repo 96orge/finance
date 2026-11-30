@@ -26,6 +26,15 @@ export async function openApp(page, state, { connections = { fxAuto: false } } =
         }, [STORAGE_KEY, state]);
     }
     await page.addInitScript(() => sessionStorage.setItem('test-seeded', '1'));
+    // No CSS animations or transitions in tests. Headless Chromium can leave even a near-instant
+    // one on its first frame until it next draws (a page's fade-in sits 12px low), so clicks
+    // wait for the page to settle and slow tests time out on a busy machine. Nothing in the app
+    // waits for an animation to finish, so this changes no behaviour.
+    await page.addInitScript(() => {
+        const css = '*, *::before, *::after { animation: none !important; transition: none !important; }';
+        const add = () => { const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s); };
+        if (document.head) add(); else document.addEventListener('DOMContentLoaded', add, { once: true });
+    });
     await page.goto('/');
     await expect(page.locator('#page-title')).toHaveText('Dashboard');
 }
