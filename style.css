@@ -3493,7 +3493,8 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 }
 .st-row.is-in { border-left-color: var(--color-success); }
 .st-row.is-flagged { background: color-mix(in srgb, var(--color-warning) 6%, var(--tint-1)); }
-.st-row.is-excluded > :not(.st-include) { opacity: 0.55; }
+/* An unticked row fades its controls; what the row is and why it's flagged stay readable. */
+.st-row.is-excluded > :not(.st-include):not(.st-desc):not(.st-flags) { opacity: 0.55; }
 .st-row input[type="text"], .st-row input[type="number"], .st-row select { padding: 0.45rem 0.6rem; font-size: var(--text-sm); }
 .st-include { grid-area: inc; align-self: start; display: flex; padding-top: 0.55rem; cursor: pointer; }
 .st-date { grid-area: date; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -3505,7 +3506,7 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 .st-amount-wrap .input-prefix { left: 0.55rem; font-size: var(--text-sm); }
 .st-row .st-amount-wrap .st-amount { min-width: 0; padding-left: 1.5rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .st-row.is-in .st-amount, .st-row.is-in .st-type { color: var(--color-success); }
-.st-desc { grid-area: desc; min-width: 0; font-size: var(--text-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-desc { grid-area: desc; min-width: 0; font-size: var(--text-xs); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-flags { grid-area: flags; display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
 .st-flags:empty { display: none; }
 .st-flag {
@@ -3514,14 +3515,15 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
     max-width: 100%;
     padding: 2px var(--space-2);
     font-size: var(--text-xs);
-    color: var(--color-warning);
+    color: var(--text-primary); /* warning-coloured text on its own tint is under 4.5:1; the icon carries the colour */
     background: color-mix(in srgb, var(--color-warning) 12%, transparent);
     border-radius: 999px;
     overflow-wrap: break-word;
     line-height: 1.5;
 }
-.st-flag > i { margin-right: var(--space-1); }
-.st-flag-danger { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, transparent); }
+.st-flag > i { margin-right: var(--space-1); color: var(--color-warning); }
+.st-flag-danger { background: color-mix(in srgb, var(--color-danger) 12%, transparent); }
+.st-flag-danger > i { color: var(--color-danger); }
 .st-heading:focus:not(:focus-visible) { outline: none; }
 .st-confirm {
     margin-top: var(--space-4);
