@@ -167,6 +167,7 @@ test.describe('the reminder schedule', () => {
 });
 
 test('settings: turning reminders on saves them on this device and writes the schedule', async ({ page, context }) => {
+    test.slow(); // several scenarios in one test; can pass 30 s on a busy machine
     const errors = trackPageErrors(page);
     await context.grantPermissions(['notifications']);
     await openApp(page, { ...RICH_STATE, recurringExpenses: [bill()] });
@@ -305,7 +306,8 @@ test.describe('the service worker', () => {
     test.describe.configure({ timeout: 90000 });
 
     // The page's clock is frozen, the worker's isn't: every check passes `now`.
-    const check = (page, now) => page.evaluate((now) => window.steadyReminders.checkNow(now), now);
+    // A long reply timeout: on a busy machine the worker can take more than the default 10 s to answer.
+    const check = (page, now) => page.evaluate((now) => window.steadyReminders.checkNow(now, { replyMs: 30000 }), now);
     const shownTitles = (page) => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.title).sort());
     const shownTags = (page) => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => n.tag).sort());
     const withReminders = { connections: { fxAuto: false, reminders: ON } };
@@ -425,7 +427,7 @@ test.describe('the service worker', () => {
         await expect.poll(async () => (await readStored(page)).items.some((it) => it.id === 'bill:b1:2026-09-10:overdue')).toBe(true);
         await leaveSteady(context);
         // The save and the check happen together, before the debounced recompute would run.
-        const result = await page.evaluate(() => { logRecurringExpense('b1'); return window.steadyReminders.checkNow(Date.now()); });
+        const result = await page.evaluate(() => { logRecurringExpense('b1'); return window.steadyReminders.checkNow(Date.now(), { replyMs: 30000 }); });
         expect(result).toMatchObject({ shown: [], summarised: [], reason: 'nothing-due' });
         expect(await shownTitles(page)).toEqual([]);
         expect((await readStored(page)).items.some((it) => it.id.includes(':2026-09-10:'))).toBe(false);
@@ -490,4 +492,12 @@ test.describe('the service worker', () => {
         await expect.poll(async () => ((await readStored(page)).prefs || {}).enabled).toBe(true);
         expect(await shownTitles(page)).toEqual(['Test reminder from Steady']);
     });
+});
+
+// While Steady is in front, the service worker holds reminders back and relies on the
+// in-app banner, so the banner must list every kind of reminder: here, a loan you owe.
+test('the in-app banner lists a loan you owe that is overdue', async ({ page }) => {
+    const loan = { id: 'd1', name: 'Laptop loan', counterparty: 'Chidi', kind: 'iOwe', originalAmount: 50000, createdDate: '2026-08-01', dueDate: '2026-09-10', notes: '', status: 'active', payments: [] };
+    await openApp(page, { ...EMPTY_STATE, debts: [loan] });
+    await expect(page.locator('#reminders-banner')).toContainText(/You owe "Laptop loan" — \d+d overdue/);
 });

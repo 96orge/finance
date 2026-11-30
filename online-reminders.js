@@ -349,9 +349,10 @@
         try { return (await reg.periodicSync.getTags()).includes(SYNC_TAG); } catch (e) { return false; }
     }
 
-    // Ask the service worker to show any reminders that are due. `now` is for tests.
-    // Resolves to the worker's answer ({ shown, summarised, waiting, reason }) or null.
-    async function checkNow(now, { waitMs = 0 } = {}) {
+    // Ask the service worker to show any reminders that are due. `now` and `replyMs` are
+    // for tests. Resolves to the worker's answer ({ shown, summarised, waiting, reason }),
+    // or null if there is no worker or it doesn't answer within replyMs.
+    async function checkNow(now, { waitMs = 0, replyMs = 10000 } = {}) {
         // A save moments ago (e.g. logging a bill, then switching away at once) must
         // reach the schedule before the worker looks at it.
         if (refreshTimer !== null) refreshNow();
@@ -365,7 +366,7 @@
         const msg = { type: 'steady-check-reminders' };
         if (Number.isFinite(now)) msg.now = now;
         worker.postMessage(msg, [channel.port2]);
-        return Promise.race([answer, timeout(10000)]);
+        return Promise.race([answer, timeout(replyMs)]);
     }
 
     // ------------------------------------------------------------------

@@ -4358,6 +4358,8 @@ function computeAttentionItems() {
         const dn = daysUntil(d.dueDate);
         if (d.kind === 'owedToMe' && dn < 0) items.push({ icon: 'fa-hand-holding-dollar', text: `${d.counterparty || d.name} is ${-dn}d late repaying you`, tab: 'debts' });
         if (d.kind === 'iOwe' && dn >= 0 && dn <= 3) items.push({ icon: 'fa-hand-holding-dollar', text: `You owe "${d.name}" — due in ${dn}d`, tab: 'debts' });
+        // Reminder notifications wait while Steady is in front, relying on this banner.
+        if (d.kind === 'iOwe' && dn < 0) items.push({ icon: 'fa-hand-holding-dollar', text: `You owe "${d.name}" — ${-dn}d overdue`, tab: 'debts' });
     });
     const now = new Date();
     if (now.getDate() > 5) {

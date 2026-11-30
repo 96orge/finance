@@ -2,7 +2,7 @@
 
 Plain HTML/CSS/JS personal finance PWA (no framework, no build step). Run `npm start` to serve, `npm test` for the Playwright suite. Third-party files are self-hosted in `vendor/` — never load anything from a CDN at runtime.
 
-Online features (Claude assistant, live prices, encrypted Gist backup) live in `online.js` and are opt-in. Keep keys and tokens in the `steady_connections` storage entry, never in `state`; say in the UI what each feature sends; mock every service in tests. Claude calls use the vendored Anthropic SDK (`vendor/anthropic-sdk/`), default model `claude-opus-5-5`.
+Online features (Claude assistant, statement import, AI monthly review, live prices, encrypted Gist backup, reminder notifications) live in `online.js` and the `online-*.js` feature files, and are opt-in. Feature files use the shared helpers in `window.steadyOnline`. Keep keys and tokens in the `steady_connections` storage entry, never in `state`; say in the UI what each feature sends; mock every service in tests. Claude calls use the vendored Anthropic SDK (`vendor/anthropic-sdk/`), default model `claude-opus-5-5`.
 
 ## Brand
 

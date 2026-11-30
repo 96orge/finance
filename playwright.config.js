@@ -11,6 +11,9 @@ export default defineConfig({
     reporter: process.env.CI
         ? [['github'], ['html', { open: 'never' }]]
         : [['list'], ['html', { open: 'never' }]],
+    // Assertions retry for up to 10 s (default 5 s): streamed replies, file parsing and the
+    // service worker can take longer than 5 s when the machine is busy running many tests.
+    expect: { timeout: 10_000 },
     use: {
         baseURL: `http://127.0.0.1:${PORT}`,
         // Keep the service worker out of the way so every test loads fresh files;

@@ -870,7 +870,7 @@
                 <div class="st-confirm">
                     <p class="st-confirm-text" id="st-confirm-text" tabindex="-1">${escapeHtml(pending.message)}</p>
                     <div class="st-actions">
-                        <button type="button" class="btn-text" id="st-confirm-cancel">Cancel</button>
+                        <button type="button" class="btn btn-text" id="st-confirm-cancel">Cancel</button>
                         <button type="button" class="btn btn-primary" id="st-confirm-send">${escapeHtml(pending.sendLabel)}</button>
                     </div>
                 </div>` : '';
@@ -896,7 +896,7 @@
                 <p class="st-empty-filter" id="st-empty-filter" hidden>No rows are flagged.</p>
                 <div class="st-actions">
                     <p class="st-actions-hint" id="st-import-hint" hidden>Tick at least one row to import.</p>
-                    <button type="button" class="btn-text" id="st-discard">Discard</button>
+                    <button type="button" class="btn btn-text" id="st-discard">Discard</button>
                     <button type="button" class="btn btn-primary" id="st-import"></button>
                 </div>
             </div>`;

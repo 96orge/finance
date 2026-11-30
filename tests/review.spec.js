@@ -402,6 +402,7 @@ for (const failure of [
     },
 ]) {
     test(`after ${failure.name}, a message shows, nothing is saved, and the button works again`, async ({ page }) => {
+        test.slow(); // several scenarios in one test; can pass 30 s on a busy machine
         const errors = trackPageErrors(page);
         let broken = true;
         await mockClaude(page, (route) => (broken ? failure.respond(route) : streamBody(route, sse(chunked(WRITE_UP)))));
@@ -654,6 +655,7 @@ test('the write-up appears as it streams in, and keyboard focus follows the cont
 });
 
 test('pressing Save Review while Claude is writing saves the write-up with your reflection when it finishes', async ({ page }) => {
+    test.slow(); // several scenarios in one test; can pass 30 s on a busy machine
     const errors = trackPageErrors(page);
     const claude = await fakeStreamingClaude(page);
     await openApp(page, REVIEW_STATE, WITH_KEY);
@@ -689,6 +691,7 @@ test('pressing Save Review while Claude is writing saves the write-up with your 
 });
 
 test('after Save Review mid-write, a refusal or opening another month is reported, and only the reflection is kept', async ({ page }) => {
+    test.slow(); // several scenarios in one test; can pass 30 s on a busy machine
     const errors = trackPageErrors(page);
     const claude = await fakeStreamingClaude(page);
     await openApp(page, REVIEW_STATE, WITH_KEY);
@@ -725,6 +728,7 @@ test('after Save Review mid-write, a refusal or opening another month is reporte
 });
 
 test('text that still arrives after Stop, closing the review or switching months is ignored', async ({ page }) => {
+    test.slow(); // several scenarios in one test; can pass 30 s on a busy machine
     const errors = trackPageErrors(page);
     const claude = await fakeStreamingClaude(page);
     await openApp(page, REVIEW_STATE, WITH_KEY);

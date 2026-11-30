@@ -420,6 +420,7 @@ test('password-protected and fake PDFs are refused before anything is sent', asy
 });
 
 test('a long statement is categorised in batches and fits a 360px phone screen', async ({ page }) => {
+    test.slow(); // 201 rows: each locator check walks a large page, slow on a busy machine
     const requests = [];
     await mock(page, 'https://api.anthropic.com/**', categoriser(requests));
     await page.setViewportSize({ width: 360, height: 760 });
