@@ -781,6 +781,19 @@
                                 </button>
                             </div>
                         </form>
+                        <!-- SLOT: statement import (online-statements.js). Markup for importing a bank statement goes here. -->
+                        <div id="statement-import" class="statement-import">
+                            <div class="statement-start">
+                                <button type="button" class="btn btn-text statement-pick" id="statement-pick">
+                                    <i class="fa-solid fa-file-invoice" aria-hidden="true"></i> Import a bank statement (PDF or CSV)
+                                </button>
+                                <input type="file" id="statement-file" accept=".pdf,.csv,.txt,application/pdf,text/csv,text/plain" hidden>
+                                <p class="statement-hint">A CSV is read on this device, and only each row's date, money in or out, amount and description go to Claude (Anthropic), with your account and category names so it can name, categorise and spot transfers. A PDF is sent whole to Claude to read; so is a CSV whose columns Steady can't find, but only if you say yes. Using Excel? Save the file as CSV first. You check every row before anything is saved.</p>
+                            </div>
+                            <p class="statement-status" id="statement-status" role="status" aria-live="polite" hidden></p>
+                            <div id="statement-review"></div>
+                        </div>
+                        <!-- END SLOT: statement import -->
                         <div id="smart-add-results" class="smart-add-results" aria-live="polite"></div>
                     </div>
 
@@ -938,7 +951,7 @@
                                 <span class="option-icon text-primary"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
                                 <div>
                                     <h3>AI assistant (Claude) <span class="online-status" id="ai-status"></span></h3>
-                                    <p>Smart add from text, bank alerts and receipt photos; answers about your money; NGX price look-ups. <strong>Sends</strong> what you type or photograph and, for questions, a summary of your finances, to Anthropic. Uses your own <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic API key</a>, and usage is billed to that key.</p>
+                                    <p>Smart add from text, bank alerts, receipt photos and bank statements; answers about your money; written monthly reviews; NGX price look-ups. <strong>Sends to Anthropic:</strong> what you type or photograph; statements you import (a PDF in full; for a CSV, only each row's date, amount and description); and, for questions and monthly reviews, a summary of your finances. Uses your own <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Anthropic API key</a>, and usage is billed to that key.</p>
                                 </div>
                             </div>
                             <form class="online-feature-form" id="ai-settings-form">
@@ -1016,6 +1029,51 @@
                                 </div>
                             </form>
                         </div>
+
+                        <!-- SLOT: reminders (online-reminders.js). A fourth .online-feature block for reminder notifications goes here. -->
+                        <div class="online-feature" id="reminders-feature">
+                            <div class="online-feature-head">
+                                <span class="option-icon text-primary"><i class="fa-solid fa-bell"></i></span>
+                                <div>
+                                    <h3>Reminders on this device <span class="online-status" id="reminders-status"></span></h3>
+                                    <p>Notifications when a bill is due or a loan is overdue, on the day or a few days before. <strong>Nothing is sent anywhere:</strong> the reminders are worked out and shown on this device. iPhones only show them while Steady is open in the background, and only once it has been added to the Home Screen.</p>
+                                </div>
+                            </div>
+                            <form class="online-feature-form" id="reminders-settings-form">
+                                <label class="online-toggle">
+                                    <input type="checkbox" id="reminders-enabled">
+                                    <span>Remind me about bills and loans on this device</span>
+                                </label>
+                                <p class="reminders-note" id="reminders-note" hidden></p>
+                                <div class="form-row-2">
+                                    <div class="form-group">
+                                        <label for="reminders-lead">Remind me</label>
+                                        <select id="reminders-lead">
+                                            <option value="0">On the day</option>
+                                            <option value="1">1 day before</option>
+                                            <option value="3">3 days before</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="reminders-hour">At</label>
+                                        <select id="reminders-hour">
+                                            <option value="8">8 am</option>
+                                            <option value="12">12 pm</option>
+                                            <option value="18">6 pm</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <label class="online-toggle">
+                                    <input type="checkbox" id="reminders-amounts" checked>
+                                    <span>Show amounts in notifications <span class="label-hint">(notifications can appear on your lock screen; bill names and people's names always show)</span></span>
+                                </label>
+                                <div class="online-feature-actions">
+                                    <button type="submit" class="btn btn-primary">Save</button>
+                                    <button type="button" class="btn btn-text" id="reminders-test">Send a test notification</button>
+                                </div>
+                            </form>
+                        </div>
+                        <!-- END SLOT: reminders -->
                     </div>
                 </div>
 
@@ -1840,6 +1898,9 @@
             </div>
             <form id="review-form">
                 <div id="review-body"></div>
+                <!-- SLOT: AI monthly review (online-review.js). Claude's written review of the month goes here. -->
+                <div id="review-ai" class="review-ai"></div>
+                <!-- END SLOT: AI monthly review -->
                 <div class="form-group">
                     <label for="review-note">Your reflection</label>
                     <textarea id="review-note" rows="4" placeholder="What went well? What will you change next month?"></textarea>
@@ -1876,5 +1937,8 @@
 
     <script src="app.js"></script>
     <script src="online.js"></script>
+    <script src="online-statements.js"></script>
+    <script src="online-review.js"></script>
+    <script src="online-reminders.js"></script>
 </body>
 </html>

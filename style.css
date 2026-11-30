@@ -3406,3 +3406,312 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 .draft-row .input-prefix { left: 0.6rem; }
 #online-settings > h2 { margin-bottom: var(--space-4); }
 #online-settings > .section-desc { margin-top: 0; margin-bottom: var(--space-2); }
+
+
+/* ==========================================================================
+   Statement import (online-statements.js)
+   ========================================================================== */
+.statement-import {
+    margin-top: var(--space-5);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-glass);
+}
+.statement-start { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.statement-pick { font-family: var(--font-main); font-size: var(--text-base); font-weight: 600; text-align: left; display: inline-flex; align-items: center; gap: var(--space-2); }
+.statement-pick:disabled { opacity: 0.6; cursor: progress; text-decoration: none; }
+.statement-hint { font-size: var(--text-sm); color: var(--text-muted); line-height: 1.5; }
+.statement-status {
+    margin-top: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+    background: var(--tint-1);
+    border-left: 3px solid var(--color-accent);
+    border-radius: var(--border-radius-sm);
+    overflow-wrap: anywhere;
+}
+.statement-status-warn { color: var(--text-primary); border-left-color: var(--color-warning); background: color-mix(in srgb, var(--color-warning) 10%, transparent); }
+
+.st-review { margin-top: var(--space-5); }
+.st-summary {
+    padding: var(--space-4);
+    background: var(--tint-1);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--border-radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+.st-meta { font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+.st-totals { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-8); }
+.st-totals div { display: flex; flex-direction: column; min-width: 0; }
+.st-totals span { font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.st-totals strong { font-family: var(--font-heading); font-size: var(--text-xl); color: var(--text-primary); overflow-wrap: break-word; font-variant-numeric: tabular-nums; }
+.st-totals .st-in { color: var(--color-success); }
+.st-recon { display: flex; gap: var(--space-2); align-items: baseline; font-size: var(--text-sm); font-weight: 600; }
+.st-recon-ok { color: var(--color-success); }
+.st-recon-warn { color: var(--color-warning); }
+.st-recon-none { color: var(--text-muted); font-weight: 500; }
+.st-note { font-size: var(--text-sm); color: var(--text-muted); }
+
+.st-account { margin-top: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.st-account > label:first-child { font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+.st-check { display: inline-flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-primary); cursor: pointer; }
+.st-check[hidden] { display: none; }
+.st-check input, .st-include input { width: 18px; height: 18px; flex: none; margin-top: 1px; accent-color: var(--color-primary); }
+.st-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: var(--space-4) 0 var(--space-2); }
+
+.st-list {
+    list-style: none;
+    margin: 0;
+    padding: 0 var(--space-1) 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: min(70vh, 960px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.st-list.only-flagged .st-row:not(.is-flagged) { display: none; }
+.st-row {
+    display: grid;
+    grid-template-columns: 22px 5rem minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 13rem);
+    grid-template-areas:
+        "inc date title cat money"
+        "inc desc desc desc desc"
+        "inc flags flags flags flags";
+    gap: var(--space-1) var(--space-2);
+    align-items: center;
+    padding: var(--space-2) var(--space-3);
+    background: var(--tint-1);
+    border: 1px solid var(--border-glass);
+    border-left: 3px solid var(--border-glass-hover);
+    border-radius: var(--border-radius-sm);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 92px;
+}
+.st-row.is-in { border-left-color: var(--color-success); }
+.st-row.is-flagged { background: color-mix(in srgb, var(--color-warning) 6%, var(--tint-1)); }
+/* An unticked row fades its controls; what the row is and why it's flagged stay readable. */
+.st-row.is-excluded > :not(.st-include):not(.st-desc):not(.st-flags) { opacity: 0.55; }
+.st-row input[type="text"], .st-row input[type="number"], .st-row select { padding: 0.45rem 0.6rem; font-size: var(--text-sm); }
+.st-include { grid-area: inc; align-self: start; display: flex; padding-top: 0.55rem; cursor: pointer; }
+.st-date { grid-area: date; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-title { grid-area: title; min-width: 0; }
+.st-cat { grid-area: cat; min-width: 0; }
+.st-money { grid-area: money; display: flex; gap: var(--space-1); min-width: 0; }
+.st-row .st-type { width: 4.25rem; flex: none; padding-right: 0.3rem; }
+.st-amount-wrap { flex: 1; min-width: 0; }
+.st-amount-wrap .input-prefix { left: 0.55rem; font-size: var(--text-sm); }
+.st-row .st-amount-wrap .st-amount { min-width: 0; padding-left: 1.5rem; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.st-row.is-in .st-amount, .st-row.is-in .st-type { color: var(--color-success); }
+.st-desc { grid-area: desc; min-width: 0; font-size: var(--text-xs); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-flags { grid-area: flags; display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
+.st-flags:empty { display: none; }
+.st-flag {
+    /* inline-block, not flex: a flex chip turns each text node into its own column and splits words */
+    display: inline-block;
+    max-width: 100%;
+    padding: 2px var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--text-primary); /* warning-coloured text on its own tint is under 4.5:1; the icon carries the colour */
+    background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+    border-radius: 999px;
+    overflow-wrap: break-word;
+    line-height: 1.5;
+}
+.st-flag > i { margin-right: var(--space-1); color: var(--color-warning); }
+.st-flag-danger { background: color-mix(in srgb, var(--color-danger) 12%, transparent); }
+.st-flag-danger > i { color: var(--color-danger); }
+.st-heading:focus:not(:focus-visible) { outline: none; }
+.st-confirm {
+    margin-top: var(--space-4);
+    padding: var(--space-4);
+    background: var(--tint-1);
+    border: 1px solid var(--border-glass);
+    border-radius: var(--border-radius-sm);
+}
+.st-confirm-text { font-size: var(--text-sm); color: var(--text-primary); line-height: 1.5; }
+.st-confirm-text:focus:not(:focus-visible) { outline: none; }
+.st-confirm .st-actions { margin-top: var(--space-3); }
+.st-empty-filter { margin-top: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
+
+.st-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-3) var(--space-5); margin-top: var(--space-4); }
+.st-actions-hint { margin-right: auto; font-size: var(--text-sm); color: var(--text-muted); }
+.st-actions .btn-primary:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; transform: none; }
+
+@media (max-width: 600px) {
+    .st-row {
+        grid-template-columns: 22px auto minmax(0, 1fr);
+        grid-template-areas:
+            "inc date desc"
+            "inc title title"
+            "inc cat cat"
+            "inc money money"
+            "inc flags flags";
+        padding: var(--space-2);
+        contain-intrinsic-size: auto 170px;
+    }
+    .st-row .st-type { width: 4.25rem; }
+    .st-row input[type="text"], .st-row input[type="number"], .st-row select { font-size: var(--text-base); }
+    .st-date { font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
+    .st-totals strong { font-size: var(--text-lg); }
+    .st-actions .btn-primary { flex: 1 1 100%; order: 2; }
+    .st-actions .btn-text { order: 1; }
+}
+
+/* END: statement import */
+
+
+
+/* ==========================================================================
+   AI monthly review (online-review.js)
+   ========================================================================== */
+.review-ai-body:empty { display: none; }
+.review-ai-body {
+    margin: var(--space-5) 0 var(--space-6);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-glass);
+}
+.review-ai-title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+    font-size: 0.9rem;
+}
+.review-ai-title i,
+.review-ai-setup > i { color: var(--color-accent-ink); }
+
+/* No key yet: one quiet line, like the callouts above it */
+.review-ai-setup {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-2);
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+
+.review-ai-notice {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--border-radius-sm);
+    background: var(--tint-2);
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+}
+.review-ai-notice i { color: var(--color-decor); }
+
+/* The write-up: a highlighted panel (Rust edge = highlight, per the brand guide) */
+.review-ai-text {
+    padding: var(--space-4);
+    border: 1px solid var(--border-glass);
+    border-left: 3px solid var(--color-accent);
+    border-radius: var(--border-radius-sm);
+    background: var(--tint-1);
+    color: var(--text-primary);
+    font-size: 0.92rem;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+.review-ai-text > p:first-child:not(.review-ai-typing) { font-weight: 600; }
+.review-ai-text p + p,
+.review-ai-text p + ul,
+.review-ai-text ul + p,
+.review-ai-text ul + ul { margin-top: var(--space-2); }
+.review-ai-text ul { padding-left: 1.2rem; }
+.review-ai-text li + li { margin-top: var(--space-1); }
+.review-ai-heading {
+    margin: var(--space-4) 0 var(--space-1);
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+.review-ai-text > .review-ai-heading:first-child { margin-top: 0; }
+.review-ai-typing { color: var(--text-muted); font-style: italic; }
+
+.review-ai-actions,
+.review-ai-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+}
+.review-ai-text + .review-ai-actions,
+.review-ai-foot { margin-top: var(--space-2); }
+.review-ai-foot {
+    column-gap: var(--space-4);
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+.review-ai-stale { color: var(--color-warning); }
+.review-ai-stale i { margin-right: var(--space-1); }
+
+/* Text buttons get a finger-sized hit area without looking any bigger */
+.review-ai-body .btn-text {
+    min-height: 44px;
+    font-size: 0.85rem;
+}
+.review-ai-body .btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+.review-ai-body .btn-outline:disabled:hover {
+    background: transparent;
+    border-color: var(--border-glass);
+}
+
+.review-ai-fine {
+    margin-top: var(--space-2);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+.review-ai-actions + .review-ai-fine { margin-top: var(--space-3); }
+
+/* A long write-up makes the review taller than a phone screen: scroll inside it */
+#review-modal .modal-content {
+    max-height: calc(100dvh - var(--space-8));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+@media (max-width: 600px) {
+    #review-modal .modal-content { max-height: calc(100dvh - var(--space-4)); }
+}
+
+/* END: AI monthly review */
+
+
+
+/* ==========================================================================
+   Reminders & notifications (online-reminders.js)
+   ========================================================================== */
+#reminders-settings-form .form-row-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 1.25rem;
+}
+#reminders-settings-form .form-group { min-width: 0; margin-bottom: 0; }
+#reminders-settings-form select { width: 100%; }
+.reminders-note {
+    margin: calc(-1 * var(--space-2)) 0 1.25rem;
+    padding: var(--space-3) var(--space-4);
+    border-left: 3px solid var(--color-accent);
+    border-radius: 8px;
+    background: var(--tint-2);
+    color: var(--text-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+}
+.reminders-note.is-warning {
+    border-left-color: var(--color-warning);
+    background: color-mix(in srgb, var(--color-warning) 12%, transparent);
+}
+#reminders-settings-form.is-unsupported > :not(.reminders-note) { display: none; }
+@media (max-width: 420px) {
+    #reminders-settings-form .form-row-2 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* END: reminders */

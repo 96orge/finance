@@ -4,7 +4,7 @@ Thanks for helping out. Steady is a personal finance tracker that runs entirely 
 
 ## Ground rules
 
-- **Nothing leaves the device unless the user switches it on.** Online features (the assistant, live prices, cloud backup) live in `online.js`, are opt-in, and say in the UI exactly what they send and where. Don't add analytics, trackers or error reporting. Keys and tokens belong in the `steady_connections` storage entry, never in `state`, so they stay out of exports, backups and prompts. Third-party files live in [`vendor/`](vendor/README.md) rather than on CDNs. With nothing set up, the tests fail if a page requests anything from another server; tests for online features mock every service (`tests/online.spec.js`).
+- **Nothing leaves the device unless the user switches it on.** Online features (the assistant, statement import, the AI monthly review, live prices, cloud backup, reminders) live in `online.js` and the `online-*.js` feature files, are opt-in, and say in the UI exactly what they send and where. Don't add analytics, trackers or error reporting. Keys and tokens belong in the `steady_connections` storage entry, never in `state`, so they stay out of exports, backups and prompts. Third-party files live in [`vendor/`](vendor/README.md) rather than on CDNs. With nothing set up, the tests fail if a page requests anything from another server; tests for online features mock every service (`tests/online.spec.js`).
 - **Keep it build-free.** The site has to keep working as plain files served by GitHub Pages. npm is only used for the local server and the tests; the app itself must never depend on it.
 - **Don't rename the storage key.** Saved data lives under `96orge_budget_state` (a legacy name). Renaming it would wipe every existing user's data. When you add something new to `state`, give it a default in `migrateState()` in `app.js` so older saved data upgrades cleanly.
 - **Check phone widths.** Most people use Steady on a phone. Try your change at about 360–412px wide; your browser's device mode is fine for this.
@@ -28,6 +28,7 @@ The tests use [Playwright](https://playwright.dev) and run the app in a real Chr
 npx playwright install chromium   # first time only
 npm test                          # run everything
 npm run test:ui                   # interactive mode, handy for debugging
+PORT=4180 npm test                # use another port, e.g. to test two checkouts at once
 ```
 
 | File | What it checks |
@@ -37,15 +38,21 @@ npm run test:ui                   # interactive mode, handy for debugging
 | `tests/money.spec.js` | Net worth, transfers between accounts, and USD→₦ conversion |
 | `tests/pwa.spec.js` | The manifest, the icons, and working offline, fonts and charts included |
 | `tests/online.spec.js` | Live ₦/$ rate, smart add, the money Q&A, encrypted backup and restore, and keys staying out of saved data. All services are mocked |
+| `tests/statements.spec.js` | Bank statement import: CSV and PDF parsing, balance checks, duplicates and transfers, refused files, and nothing saved before Import. Claude is mocked |
+| `tests/review.spec.js` | The AI monthly review: streaming, saving with the month's review, rewriting, staleness, and refusals and errors saving nothing. Claude is mocked |
+| `tests/reminders.spec.js` | Reminder notifications: the schedule, the settings, and the service worker showing, holding back and tidying notifications. Runs on Chromium's new headless mode, which supports notifications |
 
-Tests load their data straight into `localStorage` (see `tests/helpers.js`) and freeze the clock at 15 September 2026, so monthly totals don't change from day to day. If you fix a bug, a test that would have caught it is very welcome.
+Tests load their data straight into `localStorage` (see `tests/helpers.js`; mocks for the online services are in `tests/mocks.js`) and freeze the clock at 15 September 2026, so monthly totals don't change from day to day. If you fix a bug, a test that would have caught it is very welcome.
 ## Where things live
 
 | File | Contents |
 |---|---|
 | `index.html` | All the markup, including every page ("view") and modal |
 | `app.js` | All the logic. `switchToTab()` shows a page; most pages have a `render…View()` function |
-| `online.js` | The opt-in online features: live prices, the Claude assistant, encrypted cloud backup & sync |
+| `online.js` | The opt-in online features: live prices, the Claude assistant, encrypted cloud backup & sync. Ends with `window.steadyOnline`, the helpers the feature files below share |
+| `online-statements.js` | Bank statement import (PDF or CSV) in Smart add |
+| `online-review.js` | Claude's write-up in the Monthly Review |
+| `online-reminders.js` | Reminder notifications: works out the schedule and stores it in IndexedDB for `sw.js`, which shows the notifications |
 | `style.css` | All the styles. Design tokens (CSS custom properties) at the top; the light and dark themes override them |
 | `sw.js` | The service worker. The app's own code is network-first; vendor files and icons are served from the cache and refreshed in the background. If you add a file the app needs offline, add it to `SHELL_ASSETS` |
 | `manifest.webmanifest`, `icons/` | What phones use when the app is installed to the home screen |
