@@ -22,3 +22,6 @@ __pycache__/
 
 # Scratch tests written while debugging
 tests/_scratch_*
+
+# Output of `npm run try:claude` (real Claude API check)
+/try-real-claude/
