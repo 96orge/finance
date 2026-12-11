@@ -458,7 +458,7 @@ test('a long statement is categorised in batches and fits a 360px phone screen',
     const flagBox = await netflix.locator('.st-flag').boundingBox();
     expect(flagBox.x + flagBox.width).toBeLessThanOrEqual(360);
     // Each row's controls are named after that row; amounts carry the ₦ sign.
-    await expect(netflix.locator('[data-f="include"]')).toHaveAccessibleName(/^Import \d\d Sep 26 NETFLIX\.COM$/);
+    await expect(netflix.locator('[data-f="include"]')).toHaveAccessibleName(/^Import \d{1,2} Sep 2026 NETFLIX\.COM$/);
     await expect(netflix.locator('[data-f="include"]')).toHaveAccessibleDescription(/Money out ₦4,400\.00 Possible duplicate of Netflix/);
     await expect(netflix.locator('.input-prefix')).toHaveText('₦');
     const amountBox = await netflix.locator('[data-f="amount"]').boundingBox();
@@ -609,4 +609,82 @@ test('an account deleted while the review is open is not used for the import', a
     const added = (await storedState(page)).transactions.filter(t => !before.transactions.some(b => b.id === t.id));
     expect(added.length).toBeGreaterThan(0);
     expect(added.every(t => t.accountId === null)).toBe(true);
+});
+
+test('own-account transfers can be recorded as transfers, and dates can be corrected', async ({ page }) => {
+    const errors = trackPageErrors(page);
+    const requests = [];
+    await mock(page, 'https://api.anthropic.com/**', categoriser(requests));
+    const account = (id, name) => ({ id, name, type: 'bank', openingBalance: 0, currency: 'NGN', notes: '', archived: false });
+    await openApp(page, {
+        transactions: [], transfers: [], settings: {},
+        accounts: [account('acc-kuda', 'Kuda'), account('acc-palm', 'Palmpay Wallet')],
+    }, { connections: KEY });
+    await goToTab(page, 'assistant');
+    await upload(page, 'kuda-statement.csv', 'text/csv', [
+        'Date;Description;Amount;Balance',
+        '15/09/2026;TRF FROM SELF PALMPAY;10000.00;27500.00',
+        '14/09/2026;TRANSFER TO OWN ACCOUNT PALMPAY;-20000.00;17500.00',
+        '12/09/2026;Bolt ride;-2500.00;37500.00',
+        '10/09/2026;Chicken Republic;-5000.00;40000.00',
+    ].join('\n'));
+    await expect(page.locator('.st-row')).toHaveCount(4);
+    await expect(page.locator('#st-account')).toHaveValue('acc-kuda');
+
+    const out = row(page, /TRANSFER TO OWN ACCOUNT/);
+    const back = row(page, /TRF FROM SELF/);
+    await expect(out.locator('[data-f="include"]')).not.toBeChecked();
+    await expect(out.locator('[data-f="transferTo"]')).toHaveAccessibleName('Record as a transfer to');
+    await expect(back.locator('[data-f="transferTo"]')).toHaveAccessibleName('Record as a transfer from');
+    // Only the user's other accounts are offered.
+    await expect(out.locator('[data-f="transferTo"] option')).toHaveText(['Choose an account', 'Palmpay Wallet']);
+
+    // Without the statement's account there's nothing to transfer between.
+    await page.locator('#st-account').selectOption('');
+    await expect(out).toContainText("choose the statement's account above to record it as a transfer");
+    await expect(out.locator('[data-f="transferTo"]')).toHaveCount(0);
+    await page.locator('#st-account').selectOption('acc-kuda');
+
+    // Choosing the other account ticks the row, hides its category and counts it as a transfer.
+    // The select isn't redrawn while you use it (a keyboard user keeps their place).
+    await out.locator('[data-f="transferTo"]').evaluate((s) => { s.dataset.marker = '1'; });
+    await out.locator('[data-f="transferTo"]').selectOption('acc-palm');
+    await expect(out.locator('[data-f="include"]')).toBeChecked();
+    await expect(out.locator('[data-f="categoryId"]')).toBeHidden();
+    await expect(out.locator('[data-f="transferTo"]')).toHaveAttribute('data-marker', '1');
+    await back.locator('[data-f="transferTo"]').selectOption('acc-palm');
+    await expect(page.locator('#st-import')).toHaveText(/Import 2 transactions and 2 transfers/);
+
+    // Switching the statement to the account a transfer points at undoes that transfer.
+    await page.locator('#st-account').selectOption('acc-palm');
+    await expect(out.locator('[data-f="include"]')).not.toBeChecked();
+    await page.locator('#st-account').selectOption('acc-kuda');
+    await expect(out.locator('[data-f="transferTo"]')).toHaveValue('');
+    await expect(back.locator('[data-f="transferTo"]')).toHaveValue('');
+    await out.locator('[data-f="transferTo"]').selectOption('acc-palm');
+    await back.locator('[data-f="transferTo"]').selectOption('acc-palm');
+
+    // Fix a misread date. A cleared date is put back rather than saved empty.
+    const bolt = row(page, 'Bolt ride');
+    await bolt.locator('[data-f="date"]').fill('2026-09-11');
+    await bolt.locator('[data-f="date"]').dispatchEvent('change');
+    await expect(bolt.locator('[data-f="include"]')).toHaveAccessibleName(/^Import 11 Sep 2026 Bolt ride$/);
+    await bolt.locator('[data-f="date"]').fill('');
+    await bolt.locator('[data-f="date"]').dispatchEvent('change');
+    await expect(bolt.locator('[data-f="date"]')).toHaveValue('2026-09-11');
+    await noHorizontalOverflow(page);
+    await expect(page.locator('#st-import')).toHaveText(/Import 2 transactions and 2 transfers/);
+
+    await page.locator('#st-import').click();
+    await expect(page.locator('#toast-container')).toContainText('Imported 2 transactions and 2 transfers to Kuda');
+    const after = await storedState(page);
+    expect(after.transactions.map(t => [t.date, t.title, t.amount]).sort()).toEqual([
+        ['2026-09-10', 'Chicken Republic', 5000], ['2026-09-11', 'Bolt ride', 2500],
+    ]);
+    expect(after.transfers.map(({ fromAccountId, toAccountId, amount, date, notes }) => ({ fromAccountId, toAccountId, amount, date, notes }))).toEqual([
+        { fromAccountId: 'acc-palm', toAccountId: 'acc-kuda', amount: 10000, date: '2026-09-15', notes: 'TRF FROM SELF PALMPAY' },
+        { fromAccountId: 'acc-kuda', toAccountId: 'acc-palm', amount: 20000, date: '2026-09-14', notes: 'TRANSFER TO OWN ACCOUNT PALMPAY' },
+    ]);
+    expect(after.transfers.every(x => /^xfer-/.test(x.id))).toBe(true);
+    expect(errors).toEqual([]);
 });

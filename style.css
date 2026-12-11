@@ -3483,7 +3483,7 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 .st-list.only-flagged .st-row:not(.is-flagged) { display: none; }
 .st-row {
     display: grid;
-    grid-template-columns: 22px 5rem minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 13rem);
+    grid-template-columns: 22px 8.5rem minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 13rem);
     grid-template-areas:
         "inc date title cat money"
         "inc desc desc desc desc"
@@ -3502,9 +3502,14 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
 .st-row.is-flagged { background: color-mix(in srgb, var(--color-warning) 6%, var(--tint-1)); }
 /* An unticked row fades its controls; what the row is and why it's flagged stay readable. */
 .st-row.is-excluded > :not(.st-include):not(.st-desc):not(.st-flags) { opacity: 0.55; }
-.st-row input[type="text"], .st-row input[type="number"], .st-row select { padding: 0.45rem 0.6rem; font-size: var(--text-sm); }
+.st-row input[type="text"], .st-row input[type="number"], .st-row input[type="date"], .st-row select { padding: 0.45rem 0.6rem; font-size: var(--text-sm); }
 .st-include { grid-area: inc; align-self: start; display: flex; padding-top: 0.55rem; cursor: pointer; }
-.st-date { grid-area: date; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.st-date { grid-area: date; min-width: 0; font-variant-numeric: tabular-nums; }
+/* A row recorded as a transfer has no category. */
+.st-row.is-transfer .st-cat { visibility: hidden; }
+.st-flag:has(.st-xfer) { border-radius: var(--border-radius-sm); }
+.st-xfer { display: inline; white-space: normal; }
+.st-xfer select { display: inline-block; width: auto; max-width: 100%; margin-top: var(--space-1); padding: 0.3rem 0.5rem; font-size: var(--text-xs); }
 .st-title { grid-area: title; min-width: 0; }
 .st-cat { grid-area: cat; min-width: 0; }
 .st-money { grid-area: money; display: flex; gap: var(--space-1); min-width: 0; }
@@ -3561,8 +3566,10 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
         contain-intrinsic-size: auto 170px;
     }
     .st-row .st-type { width: 4.25rem; }
-    .st-row input[type="text"], .st-row input[type="number"], .st-row select { font-size: var(--text-base); }
-    .st-date { font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; }
+    .st-row input[type="text"], .st-row input[type="number"], .st-row input[type="date"], .st-row select { font-size: var(--text-base); }
+    .st-row .st-xfer select { font-size: var(--text-sm); }
+    .st-row .st-date { width: 9.25rem; padding-right: 0.4rem; }
+    .st-row.is-transfer .st-cat { display: none; }
     .st-totals strong { font-size: var(--text-lg); }
     .st-actions .btn-primary { flex: 1 1 100%; order: 2; }
     .st-actions .btn-text { order: 1; }
