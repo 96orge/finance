@@ -1427,6 +1427,51 @@ closeTxModalBtn.addEventListener('click', closeTxModal);
 cancelTxModalBtn.addEventListener('click', closeTxModal);
 document.getElementById('mobile-add-tx-btn').addEventListener('click', () => openTxModal());
 
+// The floating + button sits over the page on phones. Move it out of the way whenever a
+// button or form field scrolls underneath it, so it never hides something you need to tap
+// (e.g. the full-width "Import N transactions" button). It comes back once the spot is clear.
+(function keepFabClear() {
+    const fab = document.getElementById('mobile-add-tx-btn');
+    const main = document.querySelector('.main-content');
+    if (!fab || !main) return;
+    const COVERS = '.btn, button, input, select, textarea';
+    let queued = false;
+
+    function check() {
+        queued = false;
+        if (getComputedStyle(fab).display === 'none') return; // desktop: no FAB
+        // offset* ignore the slide-away transform, so this is where the button sits when shown.
+        const r = { left: fab.offsetLeft, top: fab.offsetTop, width: fab.offsetWidth, height: fab.offsetHeight };
+        r.right = r.left + r.width;
+        r.bottom = r.top + r.height;
+        const pad = 6;
+        // A 4 x 4 grid over the button plus a small margin, so even a thin field is caught.
+        const points = [];
+        for (let i = 0; i < 4; i++) {
+            for (let j = 0; j < 4; j++) {
+                points.push([
+                    r.left - pad + (i * (r.width + 2 * pad)) / 3,
+                    r.top - pad + (j * (r.height + 2 * pad)) / 3,
+                ]);
+            }
+        }
+        const covered = points.some(([x, y]) => document.elementsFromPoint(x, y).some((el) =>
+            el !== fab && !fab.contains(el) && main.contains(el) && el.closest(COVERS)));
+        fab.classList.toggle('fab-out-of-way', covered);
+    }
+
+    function queue() {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(check);
+    }
+
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue);
+    new MutationObserver(queue).observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+    queue();
+})();
+
 document.getElementById('transaction-form').addEventListener('submit', (e) => {
     e.preventDefault();
 

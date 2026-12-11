@@ -2016,6 +2016,13 @@ h3 + .section-desc { margin-top: 0; }
     transform: scale(0.9);
 }
 
+/* Slides off to the side while a button or field is underneath it (see keepFabClear in app.js) */
+.mobile-fab.fab-out-of-way {
+    opacity: 0;
+    transform: translateX(calc(100% + 1.25rem));
+    pointer-events: none;
+}
+
 /* Mobile Navigation Bar — floats above the bottom edge like a card */
 .mobile-bottom-nav {
     display: none;
