@@ -55,9 +55,10 @@ be installed to your phone's home screen and used offline. Optional online featu
   Access, Kuda, OPay and the rest; Excel users can save as CSV). CSVs are parsed on your
   device so amounts stay exact, and Claude only names and categorises the rows; PDFs are
   read by Claude (password-protected PDFs are refused, with how to save an unlocked copy).
-  You review every row before anything is saved: possible duplicates and transfers between
-  your own accounts start unticked, and the statement's opening and closing balances are
-  checked against the rows.
+  You review every row before anything is saved, and can fix its date, title, category or
+  amount: possible duplicates and transfers between your own accounts start unticked (pick
+  the other account to record a transfer as a transfer), and the statement's opening and
+  closing balances are checked against the rows.
 - **Reminder notifications** — *optional, per device.* Notifications for bills coming due
   and loans that are overdue, on the day or a few days before, at the time of day you choose,
   with or without amounts (they can show on a lock screen; names always show). Worked out

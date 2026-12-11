@@ -701,9 +701,20 @@
         review.rows.forEach((r, i) => {
             r.dup = dups[i];
             r.xfer = r.transfer ? existingTransfer(r) : null;
+            // A transfer the user set up no longer applies (account changed, or already recorded):
+            // untick it rather than quietly import it as spending or income.
+            if (r.transferTo && !transferTarget(r)) { r.transferTo = ''; r.include = false; r.touched = false; }
             if (!r.touched && r !== keep) r.include = !r.dup && !r.transfer;
         });
     }
+
+    /** The other account of a row the user chose to record as a transfer, or null. */
+    function transferTarget(r) {
+        if (!r.transfer || !r.transferTo || r.xfer || !review.accountId || r.transferTo === review.accountId) return null;
+        return liveAccounts().some(a => a.id === r.transferTo) && liveAccounts().some(a => a.id === review.accountId) ? r.transferTo : null;
+    }
+
+    const validIso = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && isoIfValid(+v.slice(0, 4), +v.slice(5, 7), +v.slice(8, 10)) === v;
 
     function refreshBalanceFlags() {
         const bad = new Set(review.order ? checkBalances(review.rows, review.opening, review.order).bad : []);
@@ -721,7 +732,7 @@
                 categoryId: catFine ? a.categoryId : defaultCategory(r.type),
                 uncategorised: !catFine,
                 transfer: (Boolean(a) && a.likelyTransfer === true) || looksLikeOwnTransfer(r.description),
-                include: true, touched: false
+                include: true, touched: false, transferTo: ''
             };
         });
         review = {
@@ -753,7 +764,6 @@
     const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const fmtDate = (iso, withYear = true) => (iso
         ? `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]}${withYear ? ` ${iso.slice(0, 4)}` : ''}` : '');
-    const shortDate = (iso) => `${iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]} ${iso.slice(2, 4)}`;
     const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
     function setStatus(text, tone = '') {
@@ -779,11 +789,22 @@
         if (r.transfer) {
             f.push(r.xfer
                 ? `<span class="st-flag"><i class="fa-solid fa-right-left" aria-hidden="true"></i> Looks like a transfer between your own accounts, already recorded as a transfer on ${escapeHtml(fmtDate(r.xfer.date))}</span>`
-                : '<span class="st-flag"><i class="fa-solid fa-right-left" aria-hidden="true"></i> Looks like a transfer between your own accounts: record it as a transfer instead</span>');
+                : `<span class="st-flag"><i class="fa-solid fa-right-left" aria-hidden="true"></i> Looks like a transfer between your own accounts${transferChoiceHtml(r)}</span>`);
         }
         if (r.badBalance) f.push('<span class="st-flag st-flag-danger"><i class="fa-solid fa-scale-unbalanced" aria-hidden="true"></i> Balance doesn\'t add up here</span>');
         if (r.uncategorised) f.push('<span class="st-flag"><i class="fa-solid fa-tag" aria-hidden="true"></i> Not categorised - check</span>');
         return f.join('');
+    }
+
+    /** "Record as a transfer to [account]" when there is somewhere for it to go; otherwise say what's missing. */
+    function transferChoiceHtml(r) {
+        if (!review.accountId) return ': choose the statement\'s account above to record it as a transfer';
+        const others = liveAccounts().filter(a => a.id !== review.accountId);
+        if (!others.length) return ': add your other account in Net Worth to record it as a transfer';
+        const dir = r.type === 'expense' ? 'to' : 'from';
+        const opts = `<option value="">Choose an account</option>` + others
+            .map(a => `<option value="${escapeHtml(a.id)}" ${a.id === r.transferTo ? 'selected' : ''}>${escapeHtml(a.name)}</option>`).join('');
+        return `. <label class="st-xfer">Record as a transfer ${dir} <select data-f="transferTo" aria-label="Record as a transfer ${dir}">${opts}</select></label>`;
     }
 
     let optionsCache = {};
@@ -796,7 +817,7 @@
         return optionsCache[type].replace(`${sel}>`, `${sel} selected>`);
     }
 
-    const rowClass = (r) => `st-row ${r.type === 'income' ? 'is-in' : 'is-out'}${isFlagged(r) ? ' is-flagged' : ''}${r.include ? '' : ' is-excluded'}`;
+    const rowClass = (r) => `st-row ${r.type === 'income' ? 'is-in' : 'is-out'}${isFlagged(r) ? ' is-flagged' : ''}${r.include ? '' : ' is-excluded'}${transferTarget(r) ? ' is-transfer' : ''}`;
 
     // Every row's controls point at that row's date and description (and flags), so a
     // screen reader can tell "Import" on row 3 from "Import" on row 4.
@@ -804,7 +825,8 @@
         const ctx = `st-date-${i} st-desc-${i}`;
         return `<li class="${rowClass(r)}" data-i="${i}">
             <label class="st-include"><input type="checkbox" data-f="include" ${r.include ? 'checked' : ''} aria-labelledby="st-inc-${i} ${ctx}" aria-describedby="st-amt-${i} st-flags-${i}"><span class="sr-only" id="st-inc-${i}">Import</span></label>
-            <span class="st-date" id="st-date-${i}">${escapeHtml(shortDate(r.date))}</span>
+            <span class="sr-only" id="st-date-${i}">${escapeHtml(fmtDate(r.date))}</span>
+            <input type="date" class="st-date" data-f="date" value="${escapeHtml(r.date)}" required aria-label="Date" aria-describedby="st-desc-${i}">
             <input type="text" class="st-title" data-f="title" value="${escapeHtml(r.title)}" aria-label="Title" aria-describedby="${ctx}">
             <select class="st-cat" data-f="categoryId" aria-label="Category" aria-describedby="${ctx}">${catOptions(r.type, r.categoryId)}</select>
             <span class="st-money">
@@ -904,24 +926,34 @@
         refreshCounts();
     }
 
-    function refreshRow(i) {
+    function refreshRow(i, keepFlags = false) {
         const li = el('st-list').children[i];
         if (!li) return;
         const r = review.rows[i];
         li.className = rowClass(r);
         li.querySelector('[data-f="include"]').checked = r.include;
-        li.querySelector('.st-flags').innerHTML = flagsHtml(r);
+        if (!keepFlags) li.querySelector('.st-flags').innerHTML = flagsHtml(r);
+        li.querySelector('[data-f="date"]').value = r.date;
+        el(`st-date-${i}`).textContent = fmtDate(r.date);
         const amt = el(`st-amt-${i}`);
         if (amt) amt.textContent = amountText(r);
     }
 
     const importable = () => review.rows.filter(r => r.include && r.amount > 0);
 
+    /** "5 transactions", "5 transactions and 1 transfer" or "1 transfer". */
+    function importCountText(rows) {
+        const xfers = rows.filter(transferTarget).length;
+        const txs = rows.length - xfers;
+        return [txs || !xfers ? plural(txs, 'transaction') : '', xfers ? plural(xfers, 'transfer') : ''].filter(Boolean).join(' and ');
+    }
+
     function refreshCounts() {
-        const n = importable().length;
+        const chosen = importable();
+        const n = chosen.length;
         const btn = el('st-import');
         btn.disabled = n === 0;
-        btn.innerHTML = `<i class="fa-solid fa-file-import" aria-hidden="true"></i> Import ${plural(n, 'transaction')}`;
+        btn.innerHTML = `<i class="fa-solid fa-file-import" aria-hidden="true"></i> Import ${escapeHtml(importCountText(chosen))}`;
         el('st-import-hint').hidden = n !== 0;
         const ticked = review.rows.filter(r => r.include).length;
         const all = el('st-select-all');
@@ -1115,7 +1147,24 @@
         const accountId = acc ? acc.id : null;
         chosen.forEach(r => { if (!catOk(r.categoryId, r.type)) r.categoryId = defaultCategory(r.type); });
         const setOpening = canSetOpening() && review.setOpening;
+        const summary = importCountText(chosen);
+        let transfers = 0;
         chosen.forEach(r => {
+            const other = transferTarget(r);
+            if (other) {
+                // Money out of the statement's account goes to the other one; money in comes from it.
+                state.transfers = state.transfers || [];
+                state.transfers.push({
+                    id: makeId('xfer'),
+                    fromAccountId: r.type === 'expense' ? accountId : other,
+                    toAccountId: r.type === 'expense' ? other : accountId,
+                    amount: round2(r.amount),
+                    date: r.date,
+                    notes: r.description
+                });
+                transfers++;
+                return;
+            }
             state.transactions.push({
                 id: makeId('tx'),
                 title: r.title.trim() || r.description.slice(0, 60),
@@ -1133,12 +1182,14 @@
         updateDashboard();
         const txView = el('view-transactions');
         if (txView && txView.classList.contains('active')) renderTransactionsList();
+        const nwView = el('view-networth');
+        if (transfers && nwView && nwView.classList.contains('active') && typeof renderNetWorthView === 'function') renderNetWorthView();
         review = null;
         renderReview();
         setStatus('');
         el('statement-file').value = '';
         el('statement-pick').focus();
-        showToast(`Imported ${plural(chosen.length, 'transaction')}${acc ? ` to ${acc.name}` : ''}`, 'success');
+        showToast(`Imported ${summary}${acc ? ` to ${acc.name}` : ''}`, 'success');
     }
 
     // ==================================================================
@@ -1179,6 +1230,20 @@
             const r = review.rows[i];
             const f = t.dataset.f;
             if (f === 'include') { r.include = t.checked; r.touched = true; }
+            else if (f === 'transferTo') {
+                r.transferTo = t.value;
+                if (t.value) { r.include = true; r.touched = true; }
+                refreshRow(i, true); // keep the flags (and this select's focus) in place
+                refreshCounts();
+                return;
+            }
+            else if (f === 'date') {
+                if (!validIso(t.value)) { t.value = r.date; return; } // cleared or half-typed: keep the old date
+                r.date = t.value;
+                refreshDuplicates(r);
+                refreshAll();
+                return;
+            }
             else if (f === 'title') r.title = t.value;
             else if (f === 'categoryId') { r.categoryId = t.value; r.uncategorised = false; }
             else if (f === 'amount' || f === 'type') {
