@@ -61,9 +61,14 @@ test.describe('floating + button', () => {
         const seen = { hidden: false, shown: false };
         const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
         for (let y = 0; y <= end + 80; y += 60) {
-            await page.evaluate((top) => window.scrollTo(0, top), y);
-            // Two frames: one for the scroll event, one for the check it queues.
-            await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+            // Chromium can deliver the scroll event a few frames late on a busy machine, so wait
+            // for it (or a short timeout when the page is already at the end), then one more frame.
+            await page.evaluate((top) => new Promise((r) => {
+                const done = () => requestAnimationFrame(() => requestAnimationFrame(r));
+                const timer = setTimeout(done, 150);
+                addEventListener('scroll', () => { clearTimeout(timer); done(); }, { once: true });
+                window.scrollTo(0, top);
+            }), y);
             const state = await page.evaluate(() => {
                 const fab = document.getElementById('mobile-add-tx-btn');
                 const hidden = fab.classList.contains('fab-out-of-way');

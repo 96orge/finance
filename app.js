@@ -75,6 +75,8 @@ function labelIconButtons(root) {
 }
 
 // Chart.js global instances
+// Dashboard attention list: show at most three at once so it stays scannable.
+const ATTENTION_SHOWN = 3;
 let categoryChartInstance = null;
 let trendChartInstance = null;
 
@@ -410,7 +412,7 @@ const PAGE_TITLE = document.getElementById('page-title');
 const TAB_TITLES = {
     dashboard: 'Dashboard',
     transactions: 'Transactions',
-    categories: 'Categories & Budgets',
+    categories: 'Budgets & Categories',
     income: 'Income & Recurring',
     debts: 'Debts & Lending',
     goals: 'Goals',
@@ -418,7 +420,7 @@ const TAB_TITLES = {
     networth: 'Net Worth',
     learn: 'Learn',
     more: 'More',
-    settings: 'Data Management'
+    settings: 'Data & Backup'
 };
 
 function switchToTab(targetTab) {
@@ -433,6 +435,15 @@ function switchToTab(targetTab) {
     });
 
     PAGE_TITLE.textContent = TAB_TITLES[targetTab];
+
+    // One primary action per screen: "Add Transaction" leads on the dashboard and the
+    // transactions list; elsewhere the page's own "New …" button does, so it steps back.
+    const addTxBtn = document.getElementById('open-add-transaction-modal');
+    if (addTxBtn) {
+        const leads = targetTab === 'dashboard' || targetTab === 'transactions';
+        addTxBtn.classList.toggle('btn-primary', leads);
+        addTxBtn.classList.toggle('btn-outline', !leads);
+    }
 
     const monthFilter = document.getElementById('dashboard-month-filter-container');
     if (monthFilter) monthFilter.hidden = targetTab !== 'dashboard';
@@ -469,36 +480,6 @@ function switchToTab(targetTab) {
 
 NAV_BUTTONS.forEach(btn => {
     btn.addEventListener('click', () => switchToTab(btn.getAttribute('data-tab')));
-});
-
-// --- Mobile Side Drawer ---
-const mobileMenuBtn = document.getElementById('mobile-menu-btn');
-const mobileDrawer = document.getElementById('mobile-side-drawer');
-const mobileDrawerOverlay = document.getElementById('mobile-drawer-overlay');
-const mobileDrawerClose = document.getElementById('mobile-drawer-close');
-
-function openMobileDrawer() {
-    mobileDrawer.classList.add('open');
-    mobileDrawerOverlay.classList.add('open');
-    mobileDrawer.setAttribute('aria-hidden', 'false');
-    mobileMenuBtn.setAttribute('aria-expanded', 'true');
-}
-
-function closeMobileDrawer() {
-    mobileDrawer.classList.remove('open');
-    mobileDrawerOverlay.classList.remove('open');
-    mobileDrawer.setAttribute('aria-hidden', 'true');
-    mobileMenuBtn.setAttribute('aria-expanded', 'false');
-}
-
-mobileMenuBtn.addEventListener('click', openMobileDrawer);
-mobileDrawerClose.addEventListener('click', closeMobileDrawer);
-mobileDrawerOverlay.addEventListener('click', closeMobileDrawer);
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeMobileDrawer();
-});
-document.querySelectorAll('.drawer-nav-btn').forEach(btn => {
-    btn.addEventListener('click', closeMobileDrawer);
 });
 
 // Shortcut button redirects
@@ -670,7 +651,7 @@ function updateDashboardStats() {
     const prev = previousNetWorthSnapshot();
     if (prev === null) {
         balanceTrend.className = "trend trend-neutral";
-        balanceTrend.innerHTML = `<i class="fa-solid fa-circle-info"></i> Tracking net worth`;
+        balanceTrend.textContent = '';
     } else {
         const delta = nw - prev;
         if (delta > 0) {
@@ -681,7 +662,7 @@ function updateDashboardStats() {
             balanceTrend.innerHTML = `<i class="fa-solid fa-arrow-trend-down"></i> ${formatNaira(delta)} this month`;
         } else {
             balanceTrend.className = "trend trend-neutral";
-            balanceTrend.innerHTML = `<i class="fa-solid fa-circle-info"></i> Flat this month`;
+            balanceTrend.textContent = 'Flat this month';
         }
     }
 }
@@ -740,7 +721,7 @@ function renderDashboardBudgets() {
         budgetContainer.innerHTML = `
             <div class="no-data-placeholder">
                 <i class="fa-solid fa-bullseye"></i>
-                <p>No budgets set. Go to Categories & Budgets to set monthly spending limits.</p>
+                <p>No budgets set. Go to Budgets to set monthly spending limits.</p>
             </div>
         `;
         return;
@@ -1466,7 +1447,9 @@ document.getElementById('mobile-add-tx-btn').addEventListener('click', () => ope
         requestAnimationFrame(check);
     }
 
-    window.addEventListener('scroll', queue, { passive: true });
+    // Scroll events already arrive at most once a frame: check straight away so the button
+    // moves in the same frame the control slides under it.
+    window.addEventListener('scroll', check, { passive: true });
     window.addEventListener('resize', queue);
     new MutationObserver(queue).observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
     queue();
@@ -2078,7 +2061,7 @@ function renderComingUpWidget() {
             </div>
             <div class="income-due-action">
                 <span class="income-due-amount ${amtClass}">${sign}${formatNaira(s.amount)}</span>
-                ${m.due ? `<button class="btn btn-primary btn-sm" onclick="${kind === 'income' ? `openLogPaymentModal('${s.id}')` : `logRecurringExpense('${s.id}')`}"><i class="fa-solid fa-check"></i> Log</button>` : ''}
+                ${m.due ? `<button class="btn btn-outline btn-sm" onclick="${kind === 'income' ? `openLogPaymentModal('${s.id}')` : `logRecurringExpense('${s.id}')`}"><i class="fa-solid fa-check"></i> Log</button>` : ''}
             </div>
         `;
         box.appendChild(item);
@@ -2127,8 +2110,8 @@ function renderIncomeSourcesList() {
                 ${s.endDate && !m.complete ? ` &bull; runs to ${new Date(s.endDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}` : ''}
             </div>
             <div class="income-source-actions">
-                ${m.complete ? '' : `<button class="btn btn-primary btn-sm" onclick="openLogPaymentModal('${s.id}')"><i class="fa-solid fa-check"></i> Log Payment</button>`}
-                <button class="btn btn-outline btn-sm" onclick="openIncomeSourceModal('${s.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+                ${m.complete ? '' : `<button class="btn btn-outline btn-sm" onclick="openLogPaymentModal('${s.id}')"><i class="fa-solid fa-check"></i> Log Payment</button>`}
+                <button class="btn btn-text btn-sm" onclick="openIncomeSourceModal('${s.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
                 <button class="btn-action btn-action-delete" onclick="deleteIncomeSource('${s.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
             </div>
         `;
@@ -2240,8 +2223,8 @@ function renderRecurringExpensesList() {
                     : `Next due ${m.nextStr}`}
             </div>
             <div class="income-source-actions">
-                <button class="btn btn-primary btn-sm" onclick="logRecurringExpense('${b.id}')"><i class="fa-solid fa-check"></i> Log Payment</button>
-                <button class="btn btn-outline btn-sm" onclick="openRecurringExpenseModal('${b.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+                <button class="btn btn-outline btn-sm" onclick="logRecurringExpense('${b.id}')"><i class="fa-solid fa-check"></i> Log Payment</button>
+                <button class="btn btn-text btn-sm" onclick="openRecurringExpenseModal('${b.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
                 <button class="btn-action btn-action-delete" onclick="deleteRecurringExpense('${b.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
             </div>
         `;
@@ -2589,7 +2572,7 @@ function renderNeedsWantsWidget() {
                 <p class="nw-cap-msg">${msg}</p>
             </div>`;
     } else {
-        capLine = `<p class="nw-cap-msg subtle">Set a monthly wants cap in Categories &amp; Budgets to get alerts.</p>`;
+        capLine = `<p class="nw-cap-msg subtle">Set a monthly wants cap in Budgets to get alerts.</p>`;
     }
 
     box.innerHTML = `
@@ -2655,7 +2638,7 @@ function debtSideHtml(items, label, verb) {
                     <span>${formatNaira(debtRemaining(focus))} ${verb}</span>
                 </div>
                 <div class="budget-progress-track"><div class="budget-progress-bar ${overdue ? 'progress-danger' : 'progress-safe'}" style="width:${Math.min(100, pct)}%"></div></div>
-                <button class="btn btn-primary btn-sm" onclick="openDebtPaymentModal('${focus.id}')"><i class="fa-solid fa-coins"></i> Record Payment</button>
+                <button class="btn btn-outline btn-sm" onclick="openDebtPaymentModal('${focus.id}')"><i class="fa-solid fa-coins"></i> Record Payment</button>
             </div>
         </div>`;
 }
@@ -2781,8 +2764,8 @@ function debtCard(d) {
         </details>
         <div class="debt-card-actions">
             ${settled ? `<button class="btn btn-outline btn-sm" onclick="reopenDebt('${d.id}')">Reopen</button>`
-                       : `<button class="btn btn-primary btn-sm" onclick="openDebtPaymentModal('${d.id}')"><i class="fa-solid fa-coins"></i> Record Payment</button>`}
-            <button class="btn btn-outline btn-sm" onclick="openDebtModal('${d.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+                       : `<button class="btn btn-outline btn-sm" onclick="openDebtPaymentModal('${d.id}')"><i class="fa-solid fa-coins"></i> Record Payment</button>`}
+            <button class="btn btn-text btn-sm" onclick="openDebtModal('${d.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
             <button class="btn-action btn-action-delete" onclick="deleteDebt('${d.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
         </div>
     `;
@@ -3045,35 +3028,30 @@ function renderTodayStrip() {
     if (!box) return;
 
     const s = computeSafeToSpend();
-    const streak = computeStreak();
-    const mover = biggestMover();
-
     let safeTone = 'good';
     if (s.safeMonth < 0) safeTone = 'bad';
     else if (s.perDay < 2000) safeTone = 'warn';
 
-    const { income, expense } = monthTotals();
-    const cashflow = income - expense;
+    // The hero: one number, big, with a plain-language line under it.
+    box.className = `hero-main today-${safeTone}`;
+    box.innerHTML = `
+        <span class="hero-label" id="hero-label">${s.safeMonth < 0 ? 'Over your plan by' : 'Safe to spend'}</span>
+        <span class="hero-value">${formatNaira(Math.abs(s.safeMonth))}</span>
+        <span class="hero-sub">${s.safeMonth < 0
+            ? 'this month. Ease off until next month.'
+            : `About ${formatNaira(Math.max(0, s.perDay))} a day for the next ${s.daysLeft} day${s.daysLeft > 1 ? 's' : ''}`}</span>`;
 
+    // Secondary tiles live inside "More insights".
+    const extra = document.getElementById('dashboard-extra-strip');
+    if (!extra) return;
+    const streak = computeStreak();
+    const mover = biggestMover();
     const tiles = [`
-        <div class="today-tile today-${safeTone}">
-            <span class="today-label">Safe to spend</span>
-            <span class="today-value">${formatNaira(Math.abs(s.safeMonth))}</span>
-            <span class="today-sub">${s.safeMonth < 0
-                ? 'over your plan this month'
-                : `${formatNaira(Math.max(0, s.perDay))}/day &middot; ${s.daysLeft} day${s.daysLeft > 1 ? 's' : ''} left`}</span>
-        </div>`, `
-        <div class="today-tile today-${cashflow >= 0 ? 'good' : 'bad'}">
-            <span class="today-label">This month</span>
-            <span class="today-value">${cashflow >= 0 ? '+' : '−'}${formatNaira(Math.abs(cashflow))}</span>
-            <span class="today-sub">income minus spending</span>
-        </div>`, `
         <div class="today-tile">
             <span class="today-label">Logging streak</span>
             <span class="today-value">${streak.current === 0 ? '—' : `${streak.current} <i class="fa-solid fa-fire" style="color:var(--color-warning)" aria-hidden="true"></i>`}</span>
             <span class="today-sub">${streak.current === 0 ? 'Log something today to start' : `Best run: ${streak.best} days`}</span>
         </div>`];
-
     if (mover) {
         const cat = catById(mover.catId);
         const up = mover.delta > 0;
@@ -3085,8 +3063,7 @@ function renderTodayStrip() {
                 <span class="today-sub">${up ? '+' : '−'}${formatNaira(Math.abs(mover.delta))}${pct !== null ? ` (${pct}% ${up ? 'more' : 'less'})` : ''}</span>
             </div>`);
     }
-
-    box.innerHTML = tiles.join('');
+    extra.innerHTML = tiles.join('');
 }
 
 // --- Savings goals ---
@@ -3171,8 +3148,8 @@ function goalCard(g) {
         ${note ? `<div class="goal-card-sub">${note}</div>` : ''}
         <details class="debt-history"><summary>Contributions (${g.contributions.length})</summary><ul>${history}</ul></details>
         <div class="debt-card-actions">
-            <button class="btn btn-primary btn-sm" onclick="openContributeModal('${g.id}')"><i class="fa-solid fa-plus"></i> Contribute</button>
-            <button class="btn btn-outline btn-sm" onclick="openGoalModal('${g.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+            <button class="btn btn-outline btn-sm" onclick="openContributeModal('${g.id}')"><i class="fa-solid fa-plus"></i> Contribute</button>
+            <button class="btn btn-text btn-sm" onclick="openGoalModal('${g.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
             <button class="btn-action btn-action-delete" onclick="deleteGoal('${g.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
         </div>
     `;
@@ -3526,10 +3503,10 @@ function holdingCard(h) {
         </div>
         <details class="debt-history"><summary>Activity (${acts.length})</summary><ul>${history}</ul></details>
         <div class="debt-card-actions">
-            <button class="btn btn-primary btn-sm" onclick="openActivityModal('${h.id}','buy')">Buy</button>
-            <button class="btn btn-outline btn-sm" onclick="openActivityModal('${h.id}','sell')">Sell</button>
-            <button class="btn btn-outline btn-sm" onclick="openActivityModal('${h.id}','dividend')">Dividend</button>
-            <button class="btn btn-outline btn-sm" onclick="openHoldingModal('${h.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+            <button class="btn btn-outline btn-sm" onclick="openActivityModal('${h.id}','buy')">Buy</button>
+            <button class="btn btn-text btn-sm" onclick="openActivityModal('${h.id}','sell')">Sell</button>
+            <button class="btn btn-text btn-sm" onclick="openActivityModal('${h.id}','dividend')">Dividend</button>
+            <button class="btn btn-text btn-sm" onclick="openHoldingModal('${h.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
             <button class="btn-action btn-action-delete" onclick="deleteHolding('${h.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
         </div>
     `;
@@ -4211,7 +4188,7 @@ function computeMoneyInsights() {
                 ? 'At or above the classic 20% savings target for this month.'
                 : savingsRate >= 0
                     ? 'Below the classic 20% target — even a small automatic transfer helps.'
-                    : 'Spending exceeded income this month — worth a closer look at the Ledger.'
+                    : 'Spending exceeded income this month — worth a closer look at your transactions.'
         });
     }
 
@@ -4438,10 +4415,16 @@ function renderRemindersBanner() {
             <button class="reminders-dismiss" aria-label="Dismiss reminders" onclick="dismissReminders()"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <ul class="reminders-list">
-            ${items.map((it, i) => `<li><button type="button" onclick="reminderJump(${i})"><i class="fa-solid ${it.icon}"></i><span>${escapeHtml(it.text)}</span><i class="fa-solid fa-chevron-right"></i></button></li>`).join('')}
+            ${items.map((it, i) => `<li${i >= ATTENTION_SHOWN ? ' hidden' : ''}><button type="button" onclick="reminderJump(${i})"><i class="fa-solid ${it.icon}"></i><span>${escapeHtml(it.text)}</span><i class="fa-solid fa-chevron-right"></i></button></li>`).join('')}
         </ul>
+        ${items.length > ATTENTION_SHOWN ? `<button type="button" class="attention-more-btn" onclick="showAllReminders(this)">Show ${items.length - ATTENTION_SHOWN} more</button>` : ''}
     `;
 }
+
+window.showAllReminders = function(btn) {
+    btn.closest('.reminders-banner').querySelectorAll('.reminders-list li[hidden]').forEach(li => { li.hidden = false; });
+    btn.remove();
+};
 
 window.reminderJump = function(i) {
     const it = remindersCache[i];
@@ -4455,6 +4438,25 @@ window.dismissReminders = function() {
     saveData();
     renderRemindersBanner();
 };
+
+// --- "More insights" on the dashboard: closed by default, remembers the last choice ---
+(function initInsightsPanel() {
+    const panel = document.getElementById('dashboard-insights');
+    if (!panel) return;
+    const KEY = 'steady_insights_open';
+    try { panel.open = localStorage.getItem(KEY) === '1'; } catch (e) { /* storage blocked */ }
+    // Listen on the summary's click (also fired by Enter/Space) rather than "toggle",
+    // which some browsers deliver late or not at all for script-free details.
+    panel.querySelector('summary').addEventListener('click', () => {
+        const willOpen = !panel.open;
+        try { localStorage.setItem(KEY, willOpen ? '1' : '0'); } catch (e) { /* storage blocked */ }
+        // Charts drawn while hidden have no size; redraw them once they can be seen.
+        if (willOpen) requestAnimationFrame(() => {
+            if (categoryChartInstance) categoryChartInstance.resize();
+            if (trendChartInstance) trendChartInstance.resize();
+        });
+    });
+})();
 
 // --- "Add" buttons on the new views ---
 document.getElementById('btn-add-income-source').addEventListener('click', () => openIncomeSourceModal());
