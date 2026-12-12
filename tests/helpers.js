@@ -39,16 +39,16 @@ export async function openApp(page, state, { connections = { fxAuto: false } } =
     await expect(page.locator('#page-title')).toHaveText('Dashboard');
 }
 
-/** Navigate the way a user would: the sidebar on desktop, the side drawer (or bottom bar) on phones. */
+/** Navigate the way a user would: the sidebar on desktop; on phones the bottom bar, or its "More" page. */
 export async function goToTab(page, tab) {
     const onPhone = page.viewportSize().width <= 768;
     if (!onPhone) {
         await page.locator(`aside.sidebar [data-tab="${tab}"]`).click();
-    } else if (tab === 'more') {
-        await page.locator(`.mobile-bottom-nav [data-tab="more"]`).click();
+    } else if (await page.locator(`.mobile-bottom-nav [data-tab="${tab}"]`).count()) {
+        await page.locator(`.mobile-bottom-nav [data-tab="${tab}"]`).click();
     } else {
-        await page.locator('#mobile-menu-btn').click();
-        await page.locator(`#mobile-side-drawer [data-tab="${tab}"]`).click();
+        await page.locator('.mobile-bottom-nav [data-tab="more"]').click();
+        await page.locator(`#view-more [data-tab="${tab}"]`).click();
     }
     await expect(page.locator(`#view-${tab}`)).toHaveClass(/\bactive\b/);
 }

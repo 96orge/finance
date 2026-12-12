@@ -10,9 +10,9 @@ const SECTIONS = {
     goals: 'Goals',
     investments: 'Investments',
     networth: 'Net Worth',
-    categories: 'Categories & Budgets',
+    categories: 'Budgets & Categories',
     learn: 'Learn',
-    settings: 'Data Management',
+    settings: 'Data & Backup',
 };
 
 const STARTING_POINTS = [
@@ -77,4 +77,38 @@ test('settled debts and reached goals start collapsed', async ({ page }) => {
     const reached = page.locator('#goals-list > details');
     await expect(reached.locator(':scope > summary')).toContainText('Reached');
     await expect(reached.locator('.goal-card')).toBeHidden();
+});
+
+test('the dashboard leads with safe-to-spend and keeps the rest in "More insights"', async ({ page }) => {
+    await openApp(page, RICH_STATE);
+    await expect(page.locator('.hero-label')).toBeVisible();
+    await expect(page.locator('.hero-value')).toContainText('₦');
+    const insights = page.locator('#dashboard-insights');
+    await expect(insights).not.toHaveAttribute('open', '');
+    await expect(page.locator('#categoryDonutChart')).toBeHidden();
+    await insights.locator('summary').click();
+    await expect(page.locator('#categoryDonutChart')).toBeVisible();
+    // The choice is remembered on the next visit.
+    await page.reload();
+    await expect(page.locator('#dashboard-insights')).toHaveAttribute('open', '');
+});
+
+test('phones have one menu: the bottom bar, with everything else grouped under More', async ({ page }) => {
+    test.skip(page.viewportSize().width > 768, 'phone layout only');
+    await openApp(page, RICH_STATE);
+    await expect(page.locator('#mobile-menu-btn')).toHaveCount(0);
+    await page.locator('.mobile-bottom-nav [data-tab="more"]').click();
+    await expect(page.locator('#view-more .more-group-label')).toHaveText(['Plan', 'Help', 'App', 'Theme']);
+    // Pages already in the bottom bar are not repeated under More.
+    await expect(page.locator('#view-more [data-tab="categories"]')).toHaveCount(0);
+});
+
+test('"Add Transaction" is the main button only where adding a transaction is the main job', async ({ page }) => {
+    test.skip(page.viewportSize().width <= 768, 'the header button is desktop only');
+    await openApp(page, RICH_STATE);
+    const add = page.locator('#open-add-transaction-modal');
+    await expect(add).toHaveClass(/btn-primary/);
+    await goToTab(page, 'goals');
+    await expect(add).toHaveClass(/btn-outline/);
+    await expect(page.locator('#view-goals .btn-primary')).toHaveCount(1);
 });
