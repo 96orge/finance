@@ -43,6 +43,18 @@ PORT=4180 npm test                # use another port, e.g. to test two checkouts
 | `tests/reminders.spec.js` | Reminder notifications: the schedule, the settings, and the service worker showing, holding back and tidying notifications. Runs on Chromium's new headless mode, which supports notifications |
 
 Tests load their data straight into `localStorage` (see `tests/helpers.js`; mocks for the online services are in `tests/mocks.js`) and freeze the clock at 15 September 2026, so monthly totals don't change from day to day. If you fix a bug, a test that would have caught it is very welcome.
+
+### Trying the Claude features for real
+
+The tests mock Claude, so they can't tell you whether the real replies still fit. After changing a prompt, a schema or the model, run:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-... npm run try:claude                 # macOS, Linux, Git Bash
+$env:ANTHROPIC_API_KEY="sk-ant-..."; npm run try:claude          # Windows PowerShell
+```
+
+It opens Steady in a headless browser with your key and tries a CSV statement import, a PDF statement import and the AI monthly review, then checks the results (row counts, exact amounts, balances, categories, a full write-up). It spends a little API credit, talks only to `api.anthropic.com`, never prints or saves your key, and writes a report with screenshots to `try-real-claude/` (git-ignored). `STEADY_MODEL=<model id>` tries another model. It's never run by `npm test` or CI.
+
 ## Where things live
 
 | File | Contents |
