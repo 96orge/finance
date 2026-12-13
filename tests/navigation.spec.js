@@ -158,3 +158,56 @@ test('transactions: grouped by month with In / Out totals, filtered by chips, ed
     await expect(page.locator('.tx-row[data-tx-id="tx-netflix"]')).toHaveCount(0);
     await expect(rows).toHaveCount(total - 1);
 });
+
+test('budgets: one compact list with each budget on its row, edited in one sheet', async ({ page }) => {
+    await openApp(page, RICH_STATE);
+    await goToTab(page, 'categories');
+    const naira = (n) => '₦' + n.toLocaleString('en-US', { minimumFractionDigits: 2 });
+    const spent = (id) => RICH_STATE.transactions
+        .filter((t) => t.type === 'expense' && t.categoryId === id && t.date.startsWith('2026-09'))
+        .reduce((s, t) => s + t.amount, 0);
+
+    // One filled button on the page.
+    await expect(page.locator('#view-categories .btn-primary')).toHaveCount(1);
+
+    // Each budgeted category shows this month's spend against its limit, fullest first.
+    const food = page.locator('.cat-row[data-cat-id="cat-food"]');
+    await expect(food.locator('.cat-amount')).toHaveText(naira(spent('cat-food')));
+    await expect(food).toContainText(`of ${naira(60000)}`);
+    const ids = await page.locator('.cat-row').evaluateAll((rows) => rows.map((r) => r.dataset.catId));
+    const budgeted = ids.filter((id) => RICH_STATE.budgets[id]);
+    expect(ids.slice(0, budgeted.length)).toEqual(budgeted);
+
+    // The summary adds up the budgets.
+    const total = 60000 + 10000;
+    await expect(page.locator('#budget-overview')).toContainText(`of ${naira(total)} across 2 budgets`);
+
+    // Tap a row: one sheet sets the limit and need/want; clearing the limit removes the budget.
+    await food.click();
+    await expect(page.locator('#cat-modal-title')).toHaveText('Edit category');
+    await expect(page.locator('#cat-limit')).toHaveValue('60000');
+    await page.locator('#cat-limit').fill('75000');
+    await page.locator('label[for="cat-priority-want"]').click();
+    await page.locator('#btn-save-cat').click();
+    await expect(food).toContainText(`of ${naira(75000)}`);
+    await expect(food.locator('.cat-tag')).toHaveText('Want');
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('96orge_budget_state')).budgets['cat-food'])).toBe(75000);
+
+    await food.click();
+    await page.locator('#cat-limit').fill('');
+    await page.locator('#btn-save-cat').click();
+    await expect(food).toContainText('No budget');
+
+    // The Wants cap lives in the summary.
+    await page.locator('#btn-edit-wants-cap').click();
+    await page.locator('#wants-cap-input').fill('20000');
+    await page.locator('#wants-cap-form .btn-primary').click();
+    await expect(page.locator('.budget-overview-wants')).toContainText(`of ${naira(20000)}`);
+
+    // Income categories have no budgets; a new category starts on the chosen type.
+    await page.locator('[data-cat-type="income"]').click();
+    await expect(page.locator('.cat-row .cat-tag')).toHaveCount(0);
+    await page.locator('#btn-create-category').click();
+    await expect(page.locator('#cat-type-income')).toBeChecked();
+    await expect(page.locator('#cat-limit-group')).toBeHidden();
+});

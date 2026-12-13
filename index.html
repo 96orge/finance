@@ -391,78 +391,21 @@
 
                 <!-- VIEW 3: CATEGORIES & BUDGETS -->
                 <div id="view-categories" class="app-view">
-                    <div class="dashboard-grid">
-                        <!-- Category Customizer -->
-                        <div class="glass-card flex-3">
-                            <div class="widget-header">
-                                <h2>Manage Categories</h2>
-                                <button class="btn btn-primary btn-sm" id="btn-create-category">
-                                    <i class="fa-solid fa-plus"></i> New Category
-                                </button>
-                            </div>
-                            <p class="section-desc">Create custom categories for your income and expenses to personalize your budget dashboards.</p>
-                            
-                            <div class="tabs-sub">
-                                <button class="sub-tab-btn active" data-cat-type="expense">Expense Categories</button>
-                                <button class="sub-tab-btn" data-cat-type="income">Income Categories</button>
-                            </div>
+                    <!-- This month's budgets at a glance, with the Wants cap -->
+                    <section class="glass-card budget-overview" id="budget-overview" aria-label="This month's budgets"></section>
 
-                            <div class="categories-list-grid" id="categories-manager-grid">
-                                <!-- Dynamic rendering of category edit list -->
-                            </div>
+                    <div class="cat-toolbar">
+                        <div class="tx-type-chips" role="group" aria-label="Category type">
+                            <button type="button" class="tx-chip" data-cat-type="expense" aria-pressed="true">Spending</button>
+                            <button type="button" class="tx-chip" data-cat-type="income" aria-pressed="false">Income</button>
                         </div>
-
-                        <!-- Budget Editor -->
-                        <div class="glass-card flex-2">
-                            <div class="widget-header">
-                                <h2>Monthly Spending Limits</h2>
-                            </div>
-                            <p class="section-desc">Set limits for expense categories. Budget progress will refresh monthly and show alert thresholds.</p>
-                            
-                            <form id="budget-form" class="budget-limit-form">
-                                <div class="form-group">
-                                    <label for="budget-category-select">Select Expense Category</label>
-                                    <select id="budget-category-select" required>
-                                        <!-- Dynamically generated with expense categories -->
-                                    </select>
-                                </div>
-                                <div class="form-group">
-                                    <label for="budget-limit-input">Monthly Limit Amount (₦)</label>
-                                    <div class="input-prefix-wrapper">
-                                        <span class="input-prefix">₦</span>
-                                        <input type="number" id="budget-limit-input" placeholder="0.00" min="0" step="0.01" required>
-                                    </div>
-                                </div>
-                                <button type="submit" class="btn btn-primary btn-full">Save Budget Limit</button>
-                            </form>
-
-                            <hr class="card-divider">
-
-                            <h3>Current Limits Summary</h3>
-                            <div class="current-budgets-summary-list" id="summary-budgets-list">
-                                <!-- Dynamically populated list of active limits with delete icon -->
-                                <div class="no-data-placeholder">
-                                    <i class="fa-solid fa-circle-info"></i>
-                                    <p>No custom budget limits set yet.</p>
-                                </div>
-                            </div>
-
-                            <hr class="card-divider">
-
-                            <h3>Monthly "Wants" Cap</h3>
-                            <p class="section-desc">Cap discretionary spending across every category tagged <strong>Want</strong>. Leave blank and save to turn it off.</p>
-                            <form id="wants-cap-form" class="budget-limit-form">
-                                <div class="form-group">
-                                    <label for="wants-cap-input">Wants budget for the month (₦)</label>
-                                    <div class="input-prefix-wrapper">
-                                        <span class="input-prefix">₦</span>
-                                        <input type="number" id="wants-cap-input" placeholder="0.00" min="0" step="0.01">
-                                    </div>
-                                </div>
-                                <button type="submit" class="btn btn-primary btn-full">Save Wants Cap</button>
-                            </form>
-                        </div>
+                        <button class="btn btn-primary btn-sm" id="btn-create-category">
+                            <i class="fa-solid fa-plus" aria-hidden="true"></i> New category
+                        </button>
                     </div>
+
+                    <div class="glass-card cat-list" id="categories-list"></div>
+                    <p class="cat-hint">Tap a category to rename it, set its monthly budget or mark it as a need or a want.</p>
                 </div>
 
                 <!-- VIEW: INCOME & RECURRING -->
@@ -1036,11 +979,11 @@
     <div class="modal-overlay" id="category-modal">
         <div class="modal-content glass-card">
             <div class="modal-header">
-                <h2>Create Custom Category</h2>
+                <h2 id="cat-modal-title">New category</h2>
                 <button class="btn-close-modal" id="btn-close-cat-modal" aria-label="Close dialog"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
             </div>
             <form id="category-form">
-                <div class="form-group">
+                <div class="form-group" id="cat-type-group">
                     <label>Category Type</label>
                     <div class="type-selector-toggle">
                         <input type="radio" id="cat-type-expense" name="cat-type" value="expense" checked>
@@ -1054,6 +997,14 @@
                 <div class="form-group">
                     <label for="cat-name">Category Name</label>
                     <input type="text" id="cat-name" placeholder="e.g. Gym, Subscriptions, Freelancing" required>
+                </div>
+
+                <div class="form-group" id="cat-limit-group">
+                    <label for="cat-limit">Monthly budget <span class="label-hint">(optional, leave blank for none)</span></label>
+                    <div class="input-prefix-wrapper">
+                        <span class="input-prefix">₦</span>
+                        <input type="number" id="cat-limit" placeholder="No budget" min="0" step="0.01">
+                    </div>
                 </div>
 
                 <div class="form-group" id="cat-priority-group">
@@ -1096,9 +1047,36 @@
                     </div>
                 </div>
 
+                <button type="button" class="btn-text tx-delete-link" id="btn-delete-cat" hidden>
+                    <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete this category
+                </button>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-text" id="btn-cancel-cat">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create Category</button>
+                    <button type="submit" class="btn btn-primary" id="btn-save-cat">Create category</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: WANTS CAP -->
+    <div class="modal-overlay" id="wants-cap-modal">
+        <div class="modal-content glass-card">
+            <div class="modal-header">
+                <h2>Monthly wants cap</h2>
+                <button type="button" class="btn-close-modal" aria-label="Close dialog" onclick="document.getElementById('wants-cap-modal').classList.remove('active')"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+            </div>
+            <form id="wants-cap-form">
+                <p class="section-desc">One ceiling for everything tagged <strong>Want</strong>, across all categories. Leave it blank to turn it off.</p>
+                <div class="form-group">
+                    <label for="wants-cap-input">Wants budget for the month (₦)</label>
+                    <div class="input-prefix-wrapper">
+                        <span class="input-prefix">₦</span>
+                        <input type="number" id="wants-cap-input" placeholder="No cap" min="0" step="0.01">
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('wants-cap-modal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save cap</button>
                 </div>
             </form>
         </div>

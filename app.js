@@ -1172,73 +1172,150 @@ window.deleteTransaction = async function(id) {
     return true;
 };
 
-// --- Category Customizer Page & Modals ---
+// --- Budgets & Categories page: one compact list, budgets shown on each row ---
 let selectedCategoryTab = 'expense';
 
 document.querySelectorAll('[data-cat-type]').forEach(btn => {
     btn.addEventListener('click', () => {
-        document.querySelectorAll('[data-cat-type]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
         selectedCategoryTab = btn.getAttribute('data-cat-type');
+        document.querySelectorAll('[data-cat-type]').forEach(b =>
+            b.setAttribute('aria-pressed', String(b === btn)));
         renderCategoriesManager();
     });
 });
 
-function renderCategoriesManager() {
-    const grid = document.getElementById('categories-manager-grid');
-    grid.innerHTML = '';
-
-    const filteredCats = state.categories.filter(c => c.type === selectedCategoryTab);
-
-    filteredCats.forEach(cat => {
-        const usages = state.transactions.filter(t => t.categoryId === cat.id).length;
-        const priorityControl = cat.type === 'expense'
-            ? `<button class="priority-toggle priority-${cat.priority === 'want' ? 'want' : 'need'}"
-                       onclick="toggleCategoryPriority('${cat.id}')"
-                       aria-pressed="${cat.priority === 'want'}"
-                       aria-label="${escapeHtml(cat.name)} is a ${cat.priority === 'want' ? 'want' : 'need'} — activate to switch">
-                   ${cat.priority === 'want' ? 'Want' : 'Need'}
-               </button>`
-            : '';
-
-        const card = document.createElement('div');
-        card.className = 'category-manager-card';
-        card.innerHTML = `
-            <div class="category-manager-icon" style="background: ${cat.color}15; color: ${cat.color}">
-                <i class="${cat.icon}"></i>
-            </div>
-            <div class="category-manager-name">${escapeHtml(cat.name)}</div>
-            <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: -4px;">${usages} items</div>
-            ${priorityControl}
-            <div class="category-manager-actions">
-                <button class="btn-card-action btn-card-action-delete" onclick="deleteCategory('${cat.id}')" title="Delete Category">
-                    <i class="fa-solid fa-trash-can"></i>
-                </button>
-            </div>
-        `;
-        grid.appendChild(card);
-    });
+function thisMonth() {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
 }
 
-window.toggleCategoryPriority = function(id) {
-    const cat = state.categories.find(c => c.id === id);
-    if (!cat) return;
-    cat.priority = cat.priority === 'want' ? 'need' : 'want';
-    saveData();
-    renderCategoriesManager();
-    updateDashboard();
-    showToast(`${cat.name} marked as a ${cat.priority}`, 'success');
-};
+function budgetTone(spent, limit) {
+    const pct = limit > 0 ? (spent / limit) * 100 : 0;
+    if (pct > 100) return 'over';
+    if (pct >= 80) return 'close';
+    return 'ok';
+}
+
+function monthIncomeFor(catId, year, month) {
+    return state.transactions
+        .filter(tx => tx.type === 'income' && tx.categoryId === catId)
+        .filter(tx => { const d = new Date(tx.date); return d.getFullYear() === year && d.getMonth() === month; })
+        .reduce((s, tx) => s + tx.amount, 0);
+}
+
+function renderCategoriesManager() {
+    const list = document.getElementById('categories-list');
+    if (!list) return;
+    const { year, month } = thisMonth();
+    const isExpense = selectedCategoryTab === 'expense';
+
+    const rows = state.categories
+        .filter(c => c.type === selectedCategoryTab)
+        .map(cat => {
+            const limit = isExpense ? (state.budgets[cat.id] || 0) : 0;
+            const amount = isExpense ? monthCategorySpend(cat.id, year, month) : monthIncomeFor(cat.id, year, month);
+            return { cat, limit, amount, pct: limit ? amount / limit : -1 };
+        })
+        // What needs attention first: the fullest budgets, then unbudgeted by size.
+        .sort((a, b) => (b.pct - a.pct) || (b.amount - a.amount) || a.cat.name.localeCompare(b.cat.name));
+
+    if (rows.length === 0) {
+        list.innerHTML = `<p class="cat-empty">No ${isExpense ? 'spending' : 'income'} categories yet.</p>`;
+        return;
+    }
+
+    list.innerHTML = rows.map(({ cat, limit, amount }) => {
+        const tag = isExpense
+            ? `<span class="cat-tag cat-tag-${cat.priority === 'want' ? 'want' : 'need'}">${cat.priority === 'want' ? 'Want' : 'Need'}</span>`
+            : '';
+        let end;
+        let bar = '';
+        if (limit) {
+            const tone = budgetTone(amount, limit);
+            const left = limit - amount;
+            end = `<span class="cat-amount cat-${tone}">${formatNaira(amount)}</span>
+                   <span class="cat-sub${left < 0 ? ' cat-over' : ''}">${left >= 0 ? `of ${formatNaira(limit)}` : `${formatNaira(-left)} over`}</span>`;
+            bar = `<span class="cat-bar" aria-hidden="true"><span class="cat-bar-fill cat-${tone}" style="width:${Math.min(100, Math.round((amount / limit) * 100))}%"></span></span>`;
+        } else {
+            end = `<span class="cat-amount">${formatNaira(amount)}</span>
+                   <span class="cat-sub">${isExpense ? 'No budget' : 'this month'}</span>`;
+        }
+        const budgetLine = limit ? ` of ${formatNaira(limit)}` : '';
+        return `
+            <button type="button" class="cat-row" data-cat-id="${escapeHtml(cat.id)}"
+                aria-label="${escapeHtml(cat.name)}: ${formatNaira(amount)}${budgetLine} this month. Edit">
+                <span class="tx-icon" style="--cat:${cat.color}"><i class="${cat.icon}" aria-hidden="true"></i></span>
+                <span class="cat-main">
+                    <span class="cat-name-line"><span class="cat-name">${escapeHtml(cat.name)}</span>${tag}</span>
+                    ${bar}
+                </span>
+                <span class="cat-end">${end}</span>
+            </button>`;
+    }).join('');
+}
+
+document.getElementById('categories-list').addEventListener('click', (e) => {
+    const row = e.target.closest('.cat-row');
+    if (row) openCatModal(state.categories.find(c => c.id === row.dataset.catId));
+});
+
+// The card at the top: this month's spending against the budgets, and the Wants cap.
+function renderBudgetsManager() {
+    const box = document.getElementById('budget-overview');
+    if (!box) return;
+    const { year, month } = thisMonth();
+    const monthName = new Date(year, month, 1).toLocaleDateString('en-US', { month: 'long' });
+
+    const budgeted = Object.keys(state.budgets).filter(id => state.categories.some(c => c.id === id));
+    const totalLimit = budgeted.reduce((s, id) => s + state.budgets[id], 0);
+    const spentInBudgets = budgeted.reduce((s, id) => s + monthCategorySpend(id, year, month), 0);
+    const over = budgeted.filter(id => monthCategorySpend(id, year, month) > state.budgets[id]).length;
+
+    const wantIds = state.categories.filter(c => c.type === 'expense' && c.priority === 'want').map(c => c.id);
+    const wantSpent = wantIds.reduce((s, id) => s + monthCategorySpend(id, year, month), 0);
+    const cap = state.settings.wantsMonthlyCap;
+
+    let main;
+    if (totalLimit > 0) {
+        const tone = budgetTone(spentInBudgets, totalLimit);
+        const left = totalLimit - spentInBudgets;
+        main = `
+            <p class="budget-overview-label">${monthName} budgets</p>
+            <p class="budget-overview-value">${formatNaira(Math.abs(left))} <span>${left >= 0 ? 'left' : 'over'}</span></p>
+            <div class="cat-bar cat-bar-lg"><span class="cat-bar-fill cat-${tone}" style="width:${Math.min(100, Math.round((spentInBudgets / totalLimit) * 100))}%"></span></div>
+            <p class="budget-overview-sub">${formatNaira(spentInBudgets)} spent of ${formatNaira(totalLimit)} across ${budgeted.length} ${budgeted.length === 1 ? 'budget' : 'budgets'}${over ? ` · <strong class="cat-over">${over} over</strong>` : ''}</p>`;
+    } else {
+        main = `
+            <p class="budget-overview-label">${monthName} budgets</p>
+            <p class="budget-overview-sub">No budgets yet. Tap a spending category below to give it a monthly limit.</p>`;
+    }
+
+    const capText = cap
+        ? `${formatNaira(wantSpent)} of ${formatNaira(cap)}`
+        : 'No cap set';
+    const capTone = cap ? budgetTone(wantSpent, cap) : '';
+    box.innerHTML = `
+        ${main}
+        <div class="budget-overview-wants">
+            <span>Wants cap</span>
+            <span class="${cap ? `cat-${capTone}` : 'cat-sub'}">${capText}</span>
+            <button type="button" class="btn-text" id="btn-edit-wants-cap">${cap ? 'Edit' : 'Set'}</button>
+        </div>`;
+    document.getElementById('btn-edit-wants-cap').addEventListener('click', () => {
+        syncWantsCapInput();
+        document.getElementById('wants-cap-modal').classList.add('active');
+    });
+}
 
 window.deleteCategory = async function(id) {
     const inUse = state.transactions.some(t => t.categoryId === id);
 
     if (inUse) {
         showToast("This category is linked to existing transactions. Delete or re-categorize those first.", "danger");
-        return;
+        return false;
     }
 
-    if (!await confirmDialog({ message: "Are you sure you want to delete this category?" })) return;
+    if (!await confirmDialog({ message: "Are you sure you want to delete this category?" })) return false;
 
     if (state.budgets[id]) {
         delete state.budgets[id];
@@ -1249,35 +1326,24 @@ window.deleteCategory = async function(id) {
     renderCategoriesManager();
     renderBudgetsManager();
     populateDropdowns();
+    updateDashboard();
     showToast("Category removed successfully", "success");
+    return true;
 };
 
 function populateDropdowns() {
     const txSelect = document.getElementById('tx-category');
-    const budgetSelect = document.getElementById('budget-category-select');
-
     const prevTxVal = txSelect.value;
-    const prevBudgetVal = budgetSelect.value;
-
     txSelect.innerHTML = '';
-    budgetSelect.innerHTML = '<option value="" disabled selected>Select Category</option>';
 
     state.categories.forEach(cat => {
         const opt = document.createElement('option');
         opt.value = cat.id;
         opt.textContent = cat.name;
         txSelect.appendChild(opt);
-
-        if (cat.type === 'expense') {
-            const optBudget = document.createElement('option');
-            optBudget.value = cat.id;
-            optBudget.textContent = cat.name;
-            budgetSelect.appendChild(optBudget);
-        }
     });
 
     if (Array.from(txSelect.options).some(o => o.value === prevTxVal)) txSelect.value = prevTxVal;
-    if (Array.from(budgetSelect.options).some(o => o.value === prevBudgetVal)) budgetSelect.value = prevBudgetVal;
 }
 
 function toggleTxModalCategories() {
@@ -1297,72 +1363,6 @@ function toggleTxModalCategories() {
 
 document.querySelectorAll('input[name="tx-type"]').forEach(input => {
     input.addEventListener('change', toggleTxModalCategories);
-});
-
-// --- Budget Limits logic ---
-function renderBudgetsManager() {
-    const list = document.getElementById('summary-budgets-list');
-    list.innerHTML = '';
-
-    const budgetKeys = Object.keys(state.budgets);
-
-    if (budgetKeys.length === 0) {
-        list.innerHTML = `
-            <div class="no-data-placeholder">
-                <i class="fa-solid fa-circle-info"></i>
-                <p>No custom budget limits set yet.</p>
-            </div>
-        `;
-        return;
-    }
-
-    budgetKeys.forEach(catId => {
-        const cat = state.categories.find(c => c.id === catId);
-        if (!cat) return;
-        
-        const limit = state.budgets[catId];
-
-        const item = document.createElement('div');
-        item.className = 'budget-summary-item';
-        item.innerHTML = `
-            <div class="budget-summary-info">
-                <span class="category-dot" style="background-color: ${cat.color}"></span>
-                <span>${escapeHtml(cat.name)}</span>
-                <span class="budget-summary-amount">${formatNaira(limit)} / mo</span>
-            </div>
-            <button type="button" class="btn-action btn-action-delete" onclick="deleteBudgetLimit('${catId}')" title="Delete Limit">
-                <i class="fa-solid fa-trash-can"></i>
-            </button>
-        `;
-        list.appendChild(item);
-    });
-}
-
-window.deleteBudgetLimit = async function(catId) {
-    if (!await confirmDialog({ message: "Are you sure you want to delete this category budget limit?" })) return;
-    delete state.budgets[catId];
-    saveData();
-    renderBudgetsManager();
-    updateDashboard();
-    showToast("Budget limit removed", "success");
-};
-
-document.getElementById('budget-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const catId = document.getElementById('budget-category-select').value;
-    const limitVal = parseFloat(document.getElementById('budget-limit-input').value);
-
-    if (!catId || isNaN(limitVal) || limitVal <= 0) {
-        showToast("Please enter a valid amount", "danger");
-        return;
-    }
-
-    state.budgets[catId] = limitVal;
-    saveData();
-    renderBudgetsManager();
-    updateDashboard();
-    document.getElementById('budget-limit-input').value = '';
-    showToast("Monthly budget limit saved", "success");
 });
 
 // --- Transaction Actions: Create Modal & Form Handling ---
@@ -1468,22 +1468,53 @@ catColorInput.addEventListener('input', (e) => {
     catColorHexText.textContent = e.target.value.toUpperCase();
 });
 
-function openCatModal() {
-    document.getElementById('cat-name').value = '';
-    catColorInput.value = '#8b5cf6';
-    catColorHexText.textContent = '#8B5CF6';
-    document.getElementById('cat-type-expense').checked = true;
-    const needRadio = document.getElementById('cat-priority-need');
-    if (needRadio) needRadio.checked = true;
-    document.getElementById('cat-icon').selectedIndex = 0;
+// Id of the category being edited, or null when creating one.
+let editingCatId = null;
+
+function syncCatModalFields() {
+    const type = document.querySelector('input[name="cat-type"]:checked').value;
+    document.getElementById('cat-priority-group').hidden = type !== 'expense';
+    document.getElementById('cat-limit-group').hidden = type !== 'expense';
+}
+document.querySelectorAll('input[name="cat-type"]').forEach(r => r.addEventListener('change', syncCatModalFields));
+
+function openCatModal(cat = null) {
+    editingCatId = cat ? cat.id : null;
+    const type = cat ? cat.type : selectedCategoryTab;
+    document.getElementById('cat-modal-title').textContent = cat ? 'Edit category' : 'New category';
+    document.getElementById('btn-save-cat').textContent = cat ? 'Save category' : 'Create category';
+    document.getElementById(`cat-type-${type}`).checked = true;
+    // A category's type stays fixed once it exists: its transactions depend on it.
+    document.getElementById('cat-type-group').hidden = Boolean(cat);
+    document.getElementById('cat-name').value = cat ? cat.name : '';
+    const color = cat ? cat.color : '#8b5cf6';
+    catColorInput.value = color;
+    catColorHexText.textContent = color.toUpperCase();
+    document.getElementById(cat && cat.priority === 'want' ? 'cat-priority-want' : 'cat-priority-need').checked = true;
+    const iconSelect = document.getElementById('cat-icon');
+    if (cat && !Array.from(iconSelect.options).some(o => o.value === cat.icon)) {
+        const opt = document.createElement('option');
+        opt.value = cat.icon;
+        opt.textContent = 'Current icon';
+        iconSelect.appendChild(opt);
+    }
+    if (cat) iconSelect.value = cat.icon; else iconSelect.selectedIndex = 0;
+    document.getElementById('cat-limit').value = cat && state.budgets[cat.id] ? state.budgets[cat.id] : '';
+    document.getElementById('btn-delete-cat').hidden = !cat;
+    syncCatModalFields();
     catModal.classList.add('active');
 }
 
+document.getElementById('btn-delete-cat').addEventListener('click', async () => {
+    if (editingCatId && await deleteCategory(editingCatId)) closeCatModal();
+});
+
 function closeCatModal() {
     catModal.classList.remove('active');
+    editingCatId = null;
 }
 
-openCatModalBtn.addEventListener('click', openCatModal);
+openCatModalBtn.addEventListener('click', () => openCatModal());
 closeCatModalBtn.addEventListener('click', closeCatModal);
 cancelCatModalBtn.addEventListener('click', closeCatModal);
 
@@ -1512,27 +1543,33 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
     const name = document.getElementById('cat-name').value.trim();
     const color = catColorInput.value;
     const icon = document.getElementById('cat-icon').value;
+    const limit = parseFloat(document.getElementById('cat-limit').value);
 
     if (!name) {
         showToast("Please enter a category name", "danger");
         return;
     }
 
-    const newCat = {
-        id: makeId('cat'),
-        name,
-        type,
-        color,
-        icon,
-        priority
-    };
+    let cat = editingCatId ? state.categories.find(c => c.id === editingCatId) : null;
+    if (cat) {
+        Object.assign(cat, { name, color, icon, priority: cat.type === 'expense' ? priority : cat.priority });
+    } else {
+        cat = { id: makeId('cat'), name, type, color, icon, priority };
+        state.categories.push(cat);
+    }
+    if (cat.type === 'expense') {
+        if (limit > 0) state.budgets[cat.id] = limit;
+        else delete state.budgets[cat.id];
+    }
 
-    state.categories.push(newCat);
+    const wasEditing = Boolean(editingCatId);
     saveData();
     closeCatModal();
     renderCategoriesManager();
+    renderBudgetsManager();
     populateDropdowns();
-    showToast("Custom category created", "success");
+    updateDashboard();
+    showToast(wasEditing ? "Category saved" : "Category created", "success");
 });
 
 // --- Backup Management & Restore (JSON File Support) ---
@@ -2563,6 +2600,8 @@ if (wantsCapForm) {
         const val = parseFloat(document.getElementById('wants-cap-input').value);
         state.settings.wantsMonthlyCap = (isNaN(val) || val <= 0) ? null : val;
         saveData();
+        document.getElementById('wants-cap-modal').classList.remove('active');
+        renderBudgetsManager();
         updateDashboard();
         showToast(state.settings.wantsMonthlyCap ? 'Wants cap saved' : 'Wants cap cleared', 'success');
     });
