@@ -285,7 +285,7 @@ test('a ?tab= link from a notification opens that page and tidies the address', 
     await expect.poll(() => page.evaluate(() => location.search)).toBe('');
 
     await page.goto('/?tab=nonsense');
-    await expect(page.locator('#page-title')).toHaveText('Dashboard');
+    await expect(page.locator('#page-title')).toHaveText('Home');
     await expect.poll(() => page.evaluate(() => location.search)).toBe('');
 });
 
@@ -472,7 +472,7 @@ test.describe('the service worker', () => {
             };
         });
         await page.reload();
-        await expect(page.locator('#page-title')).toHaveText('Dashboard');
+        await expect(page.locator('#page-title')).toHaveText('Home');
         const checks = () => page.evaluate(() => window.__checks);
         await expect.poll(checks).toBeGreaterThanOrEqual(1); // on start-up
 

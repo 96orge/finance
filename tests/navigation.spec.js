@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { openApp, goToTab, trackPageErrors, trackExternalRequests, RICH_STATE, EMPTY_STATE } from './helpers.js';
 
 const SECTIONS = {
-    dashboard: 'Dashboard',
+    dashboard: 'Home',
     assistant: 'Assistant',
     transactions: 'Transactions',
     income: 'Income & Recurring',
@@ -99,8 +99,10 @@ test('phones have one menu: the bottom bar, with everything else grouped under M
     await expect(page.locator('#mobile-menu-btn')).toHaveCount(0);
     await page.locator('.mobile-bottom-nav [data-tab="more"]').click();
     await expect(page.locator('#view-more .more-group-label')).toHaveText(['Plan', 'Help', 'App', 'Theme']);
-    // Pages already in the bottom bar are not repeated under More.
-    await expect(page.locator('#view-more [data-tab="categories"]')).toHaveCount(0);
+    // Pages already in the bottom bar are not repeated under More; Budgets moved here.
+    await expect(page.locator('#view-more [data-tab="assistant"]')).toHaveCount(0);
+    await page.locator('#view-more [data-tab="categories"]').click();
+    await expect(page.locator('#page-title')).toHaveText('Budgets & Categories');
 });
 
 test('"Add Transaction" is the main button only where adding a transaction is the main job', async ({ page }) => {
@@ -111,4 +113,48 @@ test('"Add Transaction" is the main button only where adding a transaction is th
     await goToTab(page, 'goals');
     await expect(add).toHaveClass(/btn-outline/);
     await expect(page.locator('#view-goals .btn-primary')).toHaveCount(1);
+});
+
+test('transactions: grouped by month with In / Out totals, filtered by chips, edited by tapping a row', async ({ page }) => {
+    await openApp(page, RICH_STATE);
+    await goToTab(page, 'transactions');
+    const groups = page.locator('#transactions-list .tx-group');
+    const rows = page.locator('#transactions-list .tx-row');
+    const total = await rows.count();
+    expect(total).toBe(RICH_STATE.transactions.length);
+
+    // Each month card lists its own money in and out, newest month first.
+    const first = groups.first();
+    await expect(first.locator('h2')).toHaveText('September 2026');
+    const sept = RICH_STATE.transactions.filter((t) => t.date.startsWith('2026-09'));
+    const sum = (type) => sept.filter((t) => t.type === type).reduce((s, t) => s + t.amount, 0);
+    const naira = (n) => '₦' + n.toLocaleString('en-US', { minimumFractionDigits: 2 });
+    await expect(first.locator('.tx-group-totals')).toContainText(`In ${naira(sum('income'))}`);
+    await expect(first.locator('.tx-group-totals')).toContainText(`Out ${naira(sum('expense'))}`);
+
+    // Chips narrow the list to money in or money out.
+    await page.locator('[data-type-filter="income"]').click();
+    await expect(rows).toHaveCount(RICH_STATE.transactions.filter((t) => t.type === 'income').length);
+    await expect(page.locator('#transactions-list .tx-amount.tx-out')).toHaveCount(0);
+    await page.locator('[data-type-filter="all"]').click();
+    await expect(rows).toHaveCount(total);
+
+    // Less-used filters wait behind the filter button; a dot shows when one is on.
+    await expect(page.locator('#filter-category')).toBeHidden();
+    await page.locator('#tx-filter-toggle').click();
+    await page.locator('#filter-sort').selectOption('amount-desc');
+    await expect(groups).toHaveCount(1);
+    await expect(page.locator('#tx-filter-dot')).toBeVisible();
+    await page.locator('#btn-clear-filters').click();
+    await expect(page.locator('#tx-filter-dot')).toBeHidden();
+
+    // Tap a row to edit it; delete lives in the edit sheet, behind a confirmation.
+    await page.locator('.tx-row[data-tx-id="tx-netflix"]').click();
+    await expect(page.locator('#transaction-modal')).toHaveClass(/active/);
+    await expect(page.locator('#tx-title')).toHaveValue('Netflix');
+    await page.locator('#btn-delete-tx').click();
+    await page.locator('#btn-confirm-modal-ok').click();
+    await expect(page.locator('#transaction-modal')).not.toHaveClass(/active/);
+    await expect(page.locator('.tx-row[data-tx-id="tx-netflix"]')).toHaveCount(0);
+    await expect(rows).toHaveCount(total - 1);
 });

@@ -10,7 +10,7 @@ be installed to your phone's home screen and used offline. Optional online featu
 
 ## Features
 
-- **Dashboard** — **Net Worth** headline card plus monthly income / expenses / savings-rate,
+- **Home** (dashboard) — **Net Worth** headline card plus monthly income / expenses / savings-rate,
   an expenses-by-category doughnut, a 6-month bar chart, budget progress and a recent
   feed. A dismissible **reminders banner** (bills due, loans overdue, unreviewed month,
   streak nudge). Habit widgets: a **Today strip** (safe-to-spend, monthly cashflow,

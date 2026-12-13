@@ -23,7 +23,7 @@ test('works offline — fonts, icons and charts included — after a single onli
 
     await context.setOffline(true);
     await page.reload();
-    await expect(page.locator('#page-title')).toHaveText('Dashboard');
+    await expect(page.locator('#page-title')).toHaveText('Home');
     await expect(page.locator('#stat-total-balance')).not.toHaveText('₦0.00');
 
     const assets = await page.evaluate(async () => {
