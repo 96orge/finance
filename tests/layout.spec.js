@@ -48,50 +48,28 @@ test.describe('phone layout', () => {
     }
 });
 
-test.describe('floating + button', () => {
-    test.skip(({ isMobile }) => !isMobile, 'the + button only shows on phones');
+test.describe('bottom bar', () => {
+    test.skip(({ isMobile }) => !isMobile, 'the bottom bar only shows on phones');
 
-    test('never sits over a button or field, and comes back when the spot is clear', async ({ page }) => {
-        test.slow(); // scrolls through a long page in small steps
-        await page.setViewportSize({ width: 360, height: 740 });
+    test('has Home, Transactions, Add, Ask AI and More, with nothing floating over the page', async ({ page }) => {
         await openApp(page, RICH_STATE);
-        await page.evaluate(() => switchToTab('settings'));
+        const bar = page.locator('.mobile-bottom-nav');
+        await expect(bar.locator('.mobile-nav-btn span')).toHaveText(['Home', 'Transactions', 'Ask AI', 'More']);
+        await expect(bar.locator('.mobile-nav-btn[data-tab="dashboard"] i')).toHaveClass(/fa-money-bill-wave/);
+        await expect(bar.locator('[data-tab="more"] svg.more-icon')).toBeVisible();
+        await expect(page.locator('.mobile-fab')).toHaveCount(0);
 
-        const fab = page.locator('#mobile-add-tx-btn');
-        const seen = { hidden: false, shown: false };
-        const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-        for (let y = 0; y <= end + 80; y += 60) {
-            // Chromium can deliver the scroll event a few frames late on a busy machine, so wait
-            // for it (or a short timeout when the page is already at the end), then one more frame.
-            await page.evaluate((top) => new Promise((r) => {
-                const done = () => requestAnimationFrame(() => requestAnimationFrame(r));
-                const timer = setTimeout(done, 150);
-                addEventListener('scroll', () => { clearTimeout(timer); done(); }, { once: true });
-                window.scrollTo(0, top);
-            }), y);
-            const state = await page.evaluate(() => {
-                const fab = document.getElementById('mobile-add-tx-btn');
-                const hidden = fab.classList.contains('fab-out-of-way');
-                // The button's centre and the corners of its square.
-                const [l, t, w, h] = [fab.offsetLeft, fab.offsetTop, fab.offsetWidth, fab.offsetHeight];
-                const points = [[l + w / 2, t + h / 2], [l + 1, t + 1], [l + w - 1, t + 1], [l + 1, t + h - 1], [l + w - 1, t + h - 1]];
-                const under = points.flatMap(([x, y]) => document.elementsFromPoint(x, y))
-                    .find((el) => el !== fab && !fab.contains(el) && el.closest('.main-content .btn, .main-content button, .main-content input, .main-content select, .main-content textarea'));
-                return { hidden, under: under ? (under.id || under.className || under.tagName) : null };
-            });
-            if (state.hidden) seen.hidden = true;
-            else {
-                seen.shown = true;
-                expect(state.under, `+ button over a control at scroll ${y}`).toBeNull();
-            }
-        }
-        expect(seen.hidden, 'the + button moved aside at least once').toBe(true);
-        expect(seen.shown, 'the + button showed at least once').toBe(true);
-
-        // Back at the top it shows again and still opens Add transaction.
-        await page.evaluate(() => window.scrollTo(0, 0));
-        await expect(fab).not.toHaveClass(/fab-out-of-way/);
-        await fab.click();
+        // "Add" sits in the bar itself and opens Add transaction.
+        const add = bar.locator('#mobile-add-tx-btn');
+        await expect(add).toHaveAccessibleName('Add transaction');
+        await add.click();
         await expect(page.locator('#transaction-modal')).toHaveClass(/active/);
+        await expect(page.locator('#btn-delete-tx')).toBeHidden();
+        await page.locator('#btn-cancel-tx').click();
+
+        // The AI assistant has the old Budgets spot.
+        await bar.locator('[data-tab="assistant"]').click();
+        await expect(page.locator('#view-assistant')).toHaveClass(/\bactive\b/);
+        await expect(page.locator('#page-title')).toHaveText('Assistant');
     });
 });

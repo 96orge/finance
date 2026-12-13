@@ -36,7 +36,7 @@ export async function openApp(page, state, { connections = { fxAuto: false } } =
         if (document.head) add(); else document.addEventListener('DOMContentLoaded', add, { once: true });
     });
     await page.goto('/');
-    await expect(page.locator('#page-title')).toHaveText('Dashboard');
+    await expect(page.locator('#page-title')).toHaveText('Home');
 }
 
 /** Navigate the way a user would: the sidebar on desktop; on phones the bottom bar, or its "More" page. */

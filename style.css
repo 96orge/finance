@@ -1493,93 +1493,6 @@ textarea:focus {
     display: none;
 }
 
-/* Mobile Transaction Card Layout */
-.mobile-transactions-list {
-    display: none;
-    flex-direction: column;
-    gap: 0.85rem;
-    width: 100%;
-}
-
-.mobile-tx-card {
-    background: var(--tint-1);
-    border: 1px solid var(--border-glass);
-    border-radius: var(--border-radius-md);
-    padding: 1rem 1.15rem;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    position: relative;
-    transition: var(--transition-fast);
-}
-
-.mobile-tx-card:hover {
-    background: var(--tint-1);
-    border-color: var(--border-glass-hover);
-}
-
-.mobile-tx-card-row1 {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.mobile-tx-card-title {
-    font-weight: 600;
-    font-size: 0.95rem;
-    color: var(--text-primary);
-}
-
-.mobile-tx-card-amount {
-    font-weight: 700;
-    font-size: 1.05rem;
-}
-
-.mobile-tx-card-row2 {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-}
-
-.mobile-tx-card-badge {
-    margin-top: 2px;
-}
-
-.mobile-tx-card-footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    border-top: 1px solid var(--tint-2);
-    padding-top: var(--space-2);
-    margin-top: var(--space-1);
-}
-
-.mobile-tx-card-date {
-    font-size: var(--text-xs);
-    color: var(--text-muted);
-}
-
-.mobile-tx-card-notes {
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-    font-style: italic;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.mobile-tx-card { min-width: 0; }
-.mobile-tx-card-row1 { gap: var(--space-3); }
-.mobile-tx-card-title {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.mobile-tx-card-amount { white-space: nowrap; flex-shrink: 0; }
-.mobile-tx-card-row2 { flex-wrap: wrap; gap: 0.35rem; }
-.mobile-tx-card-actions { display: inline-flex; gap: var(--space-1); flex-shrink: 0; }
-
 /* Categories Customizer UI view */
 .tabs-sub {
     display: flex;
@@ -1907,38 +1820,6 @@ h3 + .section-desc { margin-top: 0; }
 .toast.toast-danger { border-left-color: var(--color-danger); }
 .toast.toast-warning { border-left-color: var(--color-warning); }
 
-/* Mobile Floating Action Button (FAB) */
-.mobile-fab {
-    display: none;
-    position: fixed;
-    bottom: 6rem;
-    right: 1.25rem;
-    width: 54px;
-    height: 54px;
-    border-radius: 50%;
-    background: var(--color-primary);
-    color: var(--on-primary);
-    border: none;
-    font-size: 1.35rem;
-    box-shadow: 0 4px 15px var(--color-primary-glow);
-    z-index: 90;
-    cursor: pointer;
-    align-items: center;
-    justify-content: center;
-    transition: var(--transition-fast);
-}
-
-.mobile-fab:active {
-    transform: scale(0.9);
-}
-
-/* Slides off to the side while a button or field is underneath it (see keepFabClear in app.js) */
-.mobile-fab.fab-out-of-way {
-    opacity: 0;
-    transform: translateX(calc(100% + 1.25rem));
-    pointer-events: none;
-}
-
 /* Mobile Navigation Bar — floats above the bottom edge like a card */
 .mobile-bottom-nav {
     display: none;
@@ -1951,8 +1832,9 @@ h3 + .section-desc { margin-top: 0; }
     backdrop-filter: var(--glass-blur);
     border: 1px solid var(--border-glass);
     border-radius: 999px;
-    grid-template-columns: repeat(4, 1fr);
-    padding: 0.5rem 0.25rem;
+    grid-template-columns: repeat(5, 1fr);
+    align-items: center;
+    padding: 0.45rem 0.25rem;
     z-index: 99;
     box-shadow: 0 10px 30px rgba(20, 12, 4, 0.4);
 }
@@ -1976,10 +1858,72 @@ h3 + .section-desc { margin-top: 0; }
 
 .mobile-nav-btn i {
     font-size: 1.2rem;
+    line-height: 1.5rem;
+    height: 1.5rem;
 }
 
 .mobile-nav-btn.active {
     color: var(--color-primary-ink);
+    font-weight: 700;
+}
+
+/* A soft pill behind the current page's icon, so "where am I" reads at a glance. */
+.mobile-nav-btn i,
+.mobile-nav-btn .more-icon {
+    width: 3rem;
+    border-radius: 999px;
+    text-align: center;
+    transition: var(--transition-fast);
+}
+
+.mobile-nav-btn.active i,
+.mobile-nav-btn.active .more-icon {
+    background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+}
+
+.mobile-nav-btn span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* The "More" icon: three rounded squares and a plus, drawn as a stroked SVG. */
+.more-icon {
+    height: 1.5rem;
+    padding: 0.1rem 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* "Add" lives in the middle of the bar and does what the old floating + button did. */
+.mobile-nav-add {
+    display: grid;
+    place-items: center;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+}
+
+.mobile-nav-add-icon {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 16px;
+    background: var(--color-primary);
+    color: var(--on-primary);
+    font-size: 1.2rem;
+    box-shadow: 0 4px 12px var(--color-primary-glow);
+    transition: var(--transition-fast);
+}
+
+.mobile-nav-add:active .mobile-nav-add-icon {
+    transform: scale(0.92);
 }
 
 /* Responsive adjustments */
@@ -2006,8 +1950,9 @@ h3 + .section-desc { margin-top: 0; }
         display: grid;
     }
 
-    .mobile-fab {
-        display: flex;
+    /* Phones: the date line only on Home, so lists start higher up. */
+    body:not([data-view="dashboard"]) .header-sub-row {
+        display: none;
     }
 
     .main-content {
@@ -2026,7 +1971,7 @@ h3 + .section-desc { margin-top: 0; }
     }
 
     .app-header .header-right {
-        display: none; /* Add transaction is handled by mobile FAB */
+        display: none; /* "Add" in the bottom bar does this on phones */
     }
 
     .stats-grid {
@@ -2115,15 +2060,6 @@ h3 + .section-desc { margin-top: 0; }
 
     .form-validity-hint {
         justify-content: center;
-    }
-
-    /* Hide desktop table and show cards on phone view */
-    #transactions-desktop-table {
-        display: none;
-    }
-
-    .mobile-transactions-list {
-        display: flex;
     }
 
     .transaction-table-card {
@@ -3775,3 +3711,301 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
     margin: calc(-1 * var(--space-3)) 0 calc(-1 * var(--space-3));
 }
 .hero-foot .btn { min-height: 44px; }
+
+
+/* ==========================================================================
+   Transactions list — compact rows grouped by month, the same on every screen
+   ========================================================================== */
+.tx-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.tx-search-row {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.tx-search {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.tx-search label {
+    position: absolute;
+    left: 0.9rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.tx-search input {
+    width: 100%;
+    padding-left: 2.4rem;
+}
+
+.tx-filter-toggle {
+    position: relative;
+    flex-shrink: 0;
+    width: 46px;
+    border-radius: var(--border-radius-sm);
+    border: 1px solid var(--border-glass);
+    background: var(--bg-glass);
+    color: var(--text-secondary);
+    font-size: 1rem;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+
+.tx-filter-toggle:hover,
+.tx-filter-toggle[aria-expanded="true"] {
+    border-color: var(--color-primary);
+    color: var(--color-primary-ink);
+}
+
+.tx-filter-dot {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-accent);
+}
+.tx-filter-dot[hidden] { display: none; }
+
+.tx-type-chips {
+    display: flex;
+    gap: var(--space-2);
+}
+
+.tx-chip {
+    padding: 0.4rem 0.95rem;
+    min-height: 36px;
+    border-radius: 999px;
+    border: 1px solid var(--border-glass);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: var(--font-main);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+
+.tx-chip:hover { border-color: var(--border-glass-hover); }
+
+.tx-chip[aria-pressed="true"] {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--on-primary);
+}
+
+.tx-more-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: var(--space-3);
+    align-items: end;
+    padding: var(--space-4);
+    border-radius: var(--border-radius-md);
+    border: 1px solid var(--border-glass);
+    background: var(--bg-glass);
+}
+.tx-more-filters[hidden] { display: none; }
+
+.tx-more-filters .filter-group { min-width: 0; }
+
+.tx-reset {
+    justify-self: start;
+    padding: 0.6rem 0;
+    font-weight: 600;
+}
+
+/* Quick-add on this page: one swipeable line of chips instead of big tiles. */
+#transactions-quick-add {
+    min-height: 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+    padding-bottom: 2px;
+    scrollbar-width: none;
+}
+#transactions-quick-add::-webkit-scrollbar { display: none; }
+
+#transactions-quick-add .quick-add-tile {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: none;
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-rows: auto auto;
+    column-gap: 0.55rem;
+    row-gap: 0;
+    align-items: center;
+    padding: 0.4rem 0.85rem 0.4rem 0.45rem;
+    border-radius: 999px;
+}
+#transactions-quick-add .quick-add-tile:hover { transform: none; }
+#transactions-quick-add .quick-add-icon {
+    grid-row: span 2;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: 0.75rem;
+}
+#transactions-quick-add .quick-add-label { font-size: 0.85rem; line-height: 1.2; white-space: nowrap; }
+#transactions-quick-add .quick-add-amount { font-size: 0.75rem; line-height: 1.2; white-space: nowrap; }
+
+.tx-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.tx-group {
+    padding: var(--space-4) var(--space-4) var(--space-2);
+}
+
+.tx-group-head {
+    padding: 0 var(--space-1) var(--space-3);
+    border-bottom: 1px solid var(--border-glass);
+}
+
+.tx-group-head h2 {
+    font-family: var(--font-heading);
+    font-size: var(--text-md);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.tx-group-totals {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem var(--space-4);
+    margin-top: 0.15rem;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+}
+
+.tx-group-totals strong {
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.tx-rows {
+    display: flex;
+    flex-direction: column;
+}
+
+.tx-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    padding: 0.7rem var(--space-1);
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--tint-2);
+    color: inherit;
+    font-family: var(--font-main);
+    text-align: left;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+
+.tx-row:last-child { border-bottom: none; }
+
+.tx-row:hover {
+    background: var(--tint-1);
+}
+
+.tx-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--cat) 15%, transparent);
+    color: var(--cat);
+    font-size: 0.95rem;
+}
+
+.tx-main,
+.tx-end {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.tx-end { align-items: flex-end; }
+
+.tx-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tx-meta,
+.tx-cat {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.tx-cat { max-width: 9rem; }
+
+.tx-amount {
+    font-size: 0.98rem;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+.tx-in { color: var(--color-success); }
+
+.tx-want {
+    margin-right: 0.35rem;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--color-accent-ink);
+    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+.tx-delete-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: var(--space-5);
+    padding: 0.5rem 0;
+    color: var(--color-danger);
+    font-weight: 600;
+}
+.tx-delete-link:hover { color: var(--color-danger-hover); }
+.tx-delete-link[hidden] { display: none; }
+
+@media (min-width: 769px) {
+    .tx-toolbar {
+        flex-direction: row;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+    .tx-search-row { flex: 1 1 320px; }
+    .tx-more-filters { flex-basis: 100%; }
+    .tx-group { padding: var(--space-5) var(--space-6) var(--space-3); }
+    .tx-cat { max-width: 14rem; }
+}

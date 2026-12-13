@@ -109,7 +109,7 @@ test('cloud backup is encrypted, and restores on another device with the passphr
     const reloaded = page2.waitForEvent('load'); // restoring reloads the app with the backup
     await page2.locator('#sync-banner [data-act="restore"]').click();
     await reloaded;
-    await expect(page2.locator('#page-title')).toHaveText('Dashboard');
+    await expect(page2.locator('#page-title')).toHaveText('Home');
     await expect(page2.locator('#sync-banner')).toHaveCount(0); // up to date now: no second offer
     await expect.poll(async () => (await storedState(page2)).transactions.length).toBe(RICH_STATE.transactions.length);
     expect(errors).toEqual([]);

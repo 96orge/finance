@@ -31,7 +31,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Steady">
 </head>
-<body class="dark-theme">
+<body class="dark-theme" data-view="dashboard">
     <a href="#main" class="sr-only sr-only-focusable">Skip to main content</a>
     <!-- Mobile Top Bar: brand only. Phones navigate with the bottom bar alone. -->
     <header class="mobile-top-bar">
@@ -56,8 +56,8 @@
             
             <nav class="sidebar-nav" aria-label="Main">
                 <button class="nav-btn active" data-tab="dashboard">
-                    <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
-                    <span>Dashboard</span>
+                    <i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i>
+                    <span>Home</span>
                 </button>
                 <button class="nav-btn" data-tab="transactions">
                     <i class="fa-solid fa-list-check" aria-hidden="true"></i>
@@ -117,7 +117,7 @@
             <!-- Header -->
             <header class="app-header">
                 <div class="header-left">
-                    <h1 id="page-title">Dashboard</h1>
+                    <h1 id="page-title">Home</h1>
                     <div class="header-sub-row">
                         <span class="current-date" id="current-date-display">Monday, July 6, 2026</span>
                         
@@ -337,87 +337,55 @@
                 <div id="view-transactions" class="app-view">
                     <div class="quick-add-strip" id="transactions-quick-add" hidden></div>
 
-                    <div class="glass-card filter-card">
-                        <div class="filter-row">
-                            <div class="filter-group search-group">
-                                <label for="tx-search"><i class="fa-solid fa-magnifying-glass"></i></label>
-                                <input type="text" id="tx-search" placeholder="Search by title, category, notes...">
+                    <div class="tx-toolbar">
+                        <div class="tx-search-row">
+                            <div class="tx-search">
+                                <label for="tx-search"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i><span class="sr-only">Search transactions</span></label>
+                                <input type="text" id="tx-search" placeholder="Search transactions" autocomplete="off" enterkeyhint="search">
                             </div>
-
+                            <button type="button" class="tx-filter-toggle" id="tx-filter-toggle" aria-expanded="false" aria-controls="tx-more-filters" aria-label="More filters">
+                                <i class="fa-solid fa-sliders" aria-hidden="true"></i>
+                                <span class="tx-filter-dot" id="tx-filter-dot" hidden></span>
+                            </button>
+                        </div>
+                        <div class="tx-type-chips" role="group" aria-label="Show">
+                            <button type="button" class="tx-chip" data-type-filter="all" aria-pressed="true">All</button>
+                            <button type="button" class="tx-chip" data-type-filter="income" aria-pressed="false">Money in</button>
+                            <button type="button" class="tx-chip" data-type-filter="expense" aria-pressed="false">Money out</button>
+                        </div>
+                        <div class="tx-more-filters" id="tx-more-filters" hidden>
                             <div class="filter-group">
-                                <label for="filter-type">Type</label>
-                                <select id="filter-type">
-                                    <option value="all">All Types</option>
-                                    <option value="income">Income</option>
-                                    <option value="expense">Expense</option>
+                                <label for="filter-category">Category</label>
+                                <select id="filter-category">
+                                    <option value="all">All categories</option>
                                 </select>
                             </div>
-
                             <div class="filter-group">
                                 <label for="filter-priority">Need / Want</label>
                                 <select id="filter-priority">
-                                    <option value="all">All Spending</option>
+                                    <option value="all">All spending</option>
                                     <option value="need">Needs only</option>
                                     <option value="want">Wants only</option>
                                 </select>
                             </div>
-
                             <div class="filter-group">
-                                <label for="filter-category">Category</label>
-                                <select id="filter-category">
-                                    <option value="all">All Categories</option>
-                                    <!-- Dynamic populated -->
-                                </select>
-                            </div>
-
-                            <div class="filter-group">
-                                <label for="filter-sort">Sort By</label>
+                                <label for="filter-sort">Sort by</label>
                                 <select id="filter-sort">
-                                    <option value="date-desc">Newest First</option>
-                                    <option value="date-asc">Oldest First</option>
-                                    <option value="amount-desc">Amount: High to Low</option>
-                                    <option value="amount-asc">Amount: Low to High</option>
+                                    <option value="date-desc">Newest first</option>
+                                    <option value="date-asc">Oldest first</option>
+                                    <option value="amount-desc">Amount: high to low</option>
+                                    <option value="amount-asc">Amount: low to high</option>
                                 </select>
                             </div>
+                            <button type="button" class="btn-text tx-reset" id="btn-clear-filters">Reset filters</button>
                         </div>
                     </div>
 
-                    <div class="glass-card transaction-table-card">
-                        <div class="table-header-row">
-                            <h2>All Transactions</h2>
-                            <div class="table-actions">
-                                <button class="btn btn-outline btn-sm" id="btn-clear-filters">Reset Filters</button>
-                            </div>
-                        </div>
-                        
-                        <div class="table-wrapper">
-                            <!-- Desktop Table Layout -->
-                            <table class="transaction-table" id="transactions-desktop-table">
-                                <thead>
-                                    <tr>
-                                        <th>Date</th>
-                                        <th>Transaction</th>
-                                        <th>Category</th>
-                                        <th>Type</th>
-                                        <th class="text-right">Amount</th>
-                                        <th class="text-center">Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="transactions-table-body">
-                                    <!-- Dynamic content -->
-                                </tbody>
-                            </table>
+                    <div id="transactions-list" class="tx-list" aria-live="polite"></div>
 
-                            <!-- Mobile Cards Layout -->
-                            <div class="mobile-transactions-list" id="transactions-mobile-list">
-                                <!-- Dynamic mobile cards populate here -->
-                            </div>
-
-                            <div class="empty-table-state" id="empty-transactions-state">
-                                <i class="fa-solid fa-receipt"></i>
-                                <p>No transactions match your filter criteria.</p>
-                            </div>
-                        </div>
+                    <div class="glass-card empty-table-state hidden" id="empty-transactions-state">
+                        <i class="fa-solid fa-receipt" aria-hidden="true"></i>
+                        <p>No transactions match your filters.</p>
                     </div>
                 </div>
 
@@ -712,6 +680,11 @@
                     <div class="glass-card more-card">
                         <h2 class="more-group-label">Plan</h2>
                         <div class="more-menu-list">
+                            <button class="more-menu-btn" data-tab="categories">
+                                <i class="fa-solid fa-tags" aria-hidden="true"></i>
+                                <span>Budgets &amp; Categories</span>
+                                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                            </button>
                             <button class="more-menu-btn" data-tab="income">
                                 <i class="fa-solid fa-money-bill-trend-up" aria-hidden="true"></i>
                                 <span>Income &amp; Recurring</span>
@@ -740,11 +713,6 @@
                         </div>
                         <h2 class="more-group-label">Help</h2>
                         <div class="more-menu-list">
-                            <button class="more-menu-btn" data-tab="assistant">
-                                <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-                                <span>Assistant</span>
-                                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
-                            </button>
                             <button class="more-menu-btn" data-tab="learn">
                                 <i class="fa-solid fa-graduation-cap" aria-hidden="true"></i>
                                 <span>Learn</span>
@@ -969,27 +937,30 @@
         </main>
     </div>
 
-    <!-- Floating Action Button for Mobile -->
-    <button class="mobile-fab" id="mobile-add-tx-btn" aria-label="Add transaction">
-        <i class="fa-solid fa-plus" aria-hidden="true"></i>
-    </button>
-
-    <!-- Mobile Bottom Navigation Bar -->
-    <nav class="mobile-bottom-nav">
+    <!-- Mobile Bottom Navigation Bar. "Add" sits in the middle, inside the bar, so nothing floats over the page. -->
+    <nav class="mobile-bottom-nav" aria-label="Main">
         <button class="mobile-nav-btn active" data-tab="dashboard">
-            <i class="fa-solid fa-chart-pie"></i>
-            <span>Dashboard</span>
+            <i class="fa-solid fa-money-bill-wave" aria-hidden="true"></i>
+            <span>Home</span>
         </button>
         <button class="mobile-nav-btn" data-tab="transactions">
-            <i class="fa-solid fa-list-check"></i>
+            <i class="fa-solid fa-arrow-right-arrow-left" aria-hidden="true"></i>
             <span>Transactions</span>
         </button>
-        <button class="mobile-nav-btn" data-tab="categories">
-            <i class="fa-solid fa-tags"></i>
-            <span>Budgets</span>
+        <button class="mobile-nav-add" id="mobile-add-tx-btn" aria-label="Add transaction">
+            <span class="mobile-nav-add-icon"><i class="fa-solid fa-plus" aria-hidden="true"></i></span>
+        </button>
+        <button class="mobile-nav-btn" data-tab="assistant">
+            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+            <span>Ask AI</span>
         </button>
         <button class="mobile-nav-btn" data-tab="more">
-            <i class="fa-solid fa-ellipsis"></i>
+            <svg class="more-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/>
+                <rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/>
+                <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/>
+                <path d="M17.25 2.5v8.5M13 6.75h8.5"/>
+            </svg>
             <span>More</span>
         </button>
     </nav>
@@ -1050,6 +1021,9 @@
                     <textarea id="tx-notes" rows="2" placeholder="Add custom labels, tags or remarks..."></textarea>
                 </div>
 
+                <button type="button" class="btn-text tx-delete-link" id="btn-delete-tx" hidden>
+                    <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete this transaction
+                </button>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-text" id="btn-cancel-tx">Cancel</button>
                     <button type="submit" class="btn btn-primary">Save Transaction</button>

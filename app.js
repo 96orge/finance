@@ -410,7 +410,7 @@ const VIEWS = document.querySelectorAll('.app-view');
 const PAGE_TITLE = document.getElementById('page-title');
 
 const TAB_TITLES = {
-    dashboard: 'Dashboard',
+    dashboard: 'Home',
     transactions: 'Transactions',
     categories: 'Budgets & Categories',
     income: 'Income & Recurring',
@@ -435,6 +435,7 @@ function switchToTab(targetTab) {
     });
 
     PAGE_TITLE.textContent = TAB_TITLES[targetTab];
+    document.body.dataset.view = targetTab; // not data-tab: click handlers treat [data-tab] as a menu item
 
     // One primary action per screen: "Add Transaction" leads on the dashboard and the
     // transactions list; elsewhere the page's own "New …" button does, so it steps back.
@@ -998,134 +999,135 @@ function renderCharts() {
     }
 }
 
-// --- Transactions List Filters and Tables Render ---
-function renderTransactionsList() {
-    const tbody = document.getElementById('transactions-table-body');
-    const mobileList = document.getElementById('transactions-mobile-list');
-    const emptyState = document.getElementById('empty-transactions-state');
-    tbody.innerHTML = '';
-    if (mobileList) mobileList.innerHTML = '';
+// --- Transactions list: one compact, month-grouped list on every screen size ---
+let txTypeFilter = 'all';
 
-    const searchValue = document.getElementById('tx-search').value.toLowerCase();
-    const typeValue = document.getElementById('filter-type').value;
+function txDayLabel(dateStr) {
+    const d = new Date(dateStr + 'T00:00:00');
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = Math.round((today - d) / 86400000);
+    if (days === 0) return 'Today';
+    if (days === 1) return 'Yesterday';
+    const opts = { weekday: 'short', month: 'short', day: 'numeric' };
+    if (d.getFullYear() !== today.getFullYear()) opts.year = 'numeric';
+    return d.toLocaleDateString('en-US', opts);
+}
+
+function txRowHtml(tx) {
+    const cat = state.categories.find(c => c.id === tx.categoryId) || { name: 'Uncategorised', color: '#B08968', icon: 'fa-solid fa-circle-nodes' };
+    const isIncome = tx.type === 'income';
+    const acc = tx.accountId ? accountById(tx.accountId) : null;
+    const meta = [txDayLabel(tx.date), acc ? acc.name : ''].filter(Boolean).map(escapeHtml).join(' · ');
+    const want = !isIncome && cat.priority === 'want' ? '<span class="tx-want">Want</span>' : '';
+    const sign = isIncome ? '+' : '−';
+    return `
+        <button type="button" class="tx-row" data-tx-id="${escapeHtml(tx.id)}"
+            aria-label="${escapeHtml(tx.title)}, ${isIncome ? 'money in' : 'money out'} ${formatNaira(tx.amount)}, ${escapeHtml(txDayLabel(tx.date))}. Edit">
+            <span class="tx-icon" style="--cat:${cat.color}"><i class="${cat.icon}" aria-hidden="true"></i></span>
+            <span class="tx-main">
+                <span class="tx-title">${escapeHtml(tx.title)}</span>
+                <span class="tx-meta">${meta}</span>
+            </span>
+            <span class="tx-end">
+                <span class="tx-amount ${isIncome ? 'tx-in' : 'tx-out'}">${sign}${formatNaira(tx.amount)}</span>
+                <span class="tx-cat">${want}${escapeHtml(cat.name)}</span>
+            </span>
+        </button>`;
+}
+
+function txGroupHtml(label, txs) {
+    const totalIn = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const totalOut = txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    return `
+        <section class="glass-card tx-group">
+            <header class="tx-group-head">
+                <h2>${escapeHtml(label)}</h2>
+                <p class="tx-group-totals">
+                    <span>In <strong class="tx-in">${formatNaira(totalIn)}</strong></span>
+                    <span>Out <strong>${formatNaira(totalOut)}</strong></span>
+                </p>
+            </header>
+            <div class="tx-rows">${txs.map(txRowHtml).join('')}</div>
+        </section>`;
+}
+
+function renderTransactionsList() {
+    const list = document.getElementById('transactions-list');
+    const emptyState = document.getElementById('empty-transactions-state');
+
+    const searchValue = document.getElementById('tx-search').value.trim().toLowerCase();
     const catValue = document.getElementById('filter-category').value;
     const sortValue = document.getElementById('filter-sort').value;
-    const priorityFilter = document.getElementById('filter-priority');
-    const priorityValue = priorityFilter ? priorityFilter.value : 'all';
+    const priorityValue = document.getElementById('filter-priority').value;
 
-    let filtered = state.transactions.filter(tx => {
+    const filtered = state.transactions.filter(tx => {
         const cat = state.categories.find(c => c.id === tx.categoryId) || { name: '' };
-
-        const matchSearch = tx.title.toLowerCase().includes(searchValue) ||
+        const matchSearch = !searchValue ||
+                            tx.title.toLowerCase().includes(searchValue) ||
                             cat.name.toLowerCase().includes(searchValue) ||
                             (tx.notes && tx.notes.toLowerCase().includes(searchValue));
-
-        const matchType = typeValue === 'all' || tx.type === typeValue;
+        const matchType = txTypeFilter === 'all' || tx.type === txTypeFilter;
         const matchCat = catValue === 'all' || tx.categoryId === catValue;
         const matchPriority = priorityValue === 'all' ||
                               (tx.type === 'expense' && cat.priority === priorityValue);
-
         return matchSearch && matchType && matchCat && matchPriority;
     });
 
     filtered.sort((a, b) => {
-        if (sortValue === 'date-desc') {
-            return new Date(b.date) - new Date(a.date);
-        } else if (sortValue === 'date-asc') {
-            return new Date(a.date) - new Date(b.date);
-        } else if (sortValue === 'amount-desc') {
-            return b.amount - a.amount;
-        } else if (sortValue === 'amount-asc') {
-            return a.amount - b.amount;
-        }
-        return 0;
+        if (sortValue === 'date-asc') return a.date.localeCompare(b.date);
+        if (sortValue === 'amount-desc') return b.amount - a.amount;
+        if (sortValue === 'amount-asc') return a.amount - b.amount;
+        return b.date.localeCompare(a.date);
     });
 
-    if (filtered.length === 0) {
-        emptyState.classList.remove('hidden');
-    } else {
-        emptyState.classList.add('hidden');
+    // Date order: one card per month with its own In / Out totals. Amount order: one card.
+    let html = '';
+    if (filtered.length && sortValue.startsWith('date')) {
+        const groups = new Map();
+        filtered.forEach(tx => {
+            const key = tx.date.slice(0, 7);
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(tx);
+        });
+        groups.forEach((txs, key) => {
+            const [y, m] = key.split('-').map(Number);
+            html += txGroupHtml(new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), txs);
+        });
+    } else if (filtered.length) {
+        html = txGroupHtml(sortValue === 'amount-desc' ? 'Largest first' : 'Smallest first', filtered);
     }
+    list.innerHTML = html;
+    emptyState.classList.toggle('hidden', filtered.length > 0);
 
-    filtered.forEach(tx => {
-        const cat = state.categories.find(c => c.id === tx.categoryId) || { name: 'Unknown', color: '#64748b', icon: 'fa-solid fa-circle-nodes' };
-        const formattedDate = new Date(tx.date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-        const badgeTypeClass = tx.type === 'expense' ? 'badge-expense' : 'badge-income';
-        const typeLabel = tx.type.charAt(0).toUpperCase() + tx.type.slice(1);
-        const amountSign = tx.type === 'expense' ? '-' : '+';
-        const amountClass = tx.type === 'expense' ? 'text-danger' : 'text-success';
-        const priorityTag = tx.type === 'expense' && cat.priority === 'want'
-            ? `<span class="priority-pill priority-want">Want</span>`
-            : '';
-        const acc = tx.accountId ? accountById(tx.accountId) : null;
-        const accTag = acc ? `<span class="priority-pill">${escapeHtml(acc.name)}</span>` : '';
-        const noteAndAccount = [tx.notes, acc ? acc.name : ''].filter(Boolean).join(' · ');
-
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td>${formattedDate}</td>
-            <td>
-                <div class="recent-item-details">
-                    <span class="recent-item-title">${escapeHtml(tx.title)}</span>
-                    <span class="recent-item-date" style="font-size: 0.75rem">${escapeHtml(noteAndAccount)}</span>
-                </div>
-            </td>
-            <td>
-                <span class="badge" style="background: ${cat.color}15; color: ${cat.color}; border-color: ${cat.color}25">
-                    <i class="${cat.icon}"></i> ${escapeHtml(cat.name)}
-                </span>
-                ${priorityTag}
-            </td>
-            <td>
-                <span class="badge ${badgeTypeClass}">${typeLabel}</span>
-            </td>
-            <td class="text-right ${amountClass}" style="font-weight: 600">
-                ${amountSign}${formatNaira(tx.amount)}
-            </td>
-            <td class="text-center">
-                <button class="btn-action btn-action-edit" onclick="editTransaction('${tx.id}')" title="Edit Transaction">
-                    <i class="fa-solid fa-pen"></i>
-                </button>
-                <button class="btn-action btn-action-delete" onclick="deleteTransaction('${tx.id}')" title="Delete Transaction">
-                    <i class="fa-solid fa-trash-can"></i>
-                </button>
-            </td>
-        `;
-        tbody.appendChild(tr);
-
-        if (mobileList) {
-            const card = document.createElement('div');
-            card.className = 'mobile-tx-card';
-            card.innerHTML = `
-                <div class="mobile-tx-card-row1">
-                    <span class="mobile-tx-card-title">${escapeHtml(tx.title)}</span>
-                    <span class="mobile-tx-card-amount ${amountClass}">${amountSign}${formatNaira(tx.amount)}</span>
-                </div>
-                <div class="mobile-tx-card-row2">
-                    <span class="badge mobile-tx-card-badge" style="background: ${cat.color}15; color: ${cat.color}; border-color: ${cat.color}25">
-                        <i class="${cat.icon}"></i> ${escapeHtml(cat.name)}
-                    </span>
-                    ${priorityTag}
-                    ${accTag}
-                </div>
-                ${tx.notes ? `<div class="mobile-tx-card-notes">${escapeHtml(tx.notes)}</div>` : ''}
-                <div class="mobile-tx-card-footer">
-                    <span class="mobile-tx-card-date">${formattedDate}</span>
-                    <span class="mobile-tx-card-actions">
-                        <button class="btn-action btn-action-edit" onclick="editTransaction('${tx.id}')" title="Edit"><i class="fa-solid fa-pen"></i></button>
-                        <button class="btn-action btn-action-delete" onclick="deleteTransaction('${tx.id}')" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
-                    </span>
-                </div>
-            `;
-            mobileList.appendChild(card);
-        }
-    });
+    // A dot on the filter button when a hidden filter is narrowing the list.
+    const narrowed = catValue !== 'all' || priorityValue !== 'all' || sortValue !== 'date-desc';
+    document.getElementById('tx-filter-dot').hidden = !narrowed;
 }
+
+document.getElementById('transactions-list').addEventListener('click', (e) => {
+    const row = e.target.closest('.tx-row');
+    if (row) editTransaction(row.dataset.txId);
+});
+
+document.querySelectorAll('[data-type-filter]').forEach(chip => {
+    chip.addEventListener('click', () => {
+        txTypeFilter = chip.dataset.typeFilter;
+        document.querySelectorAll('[data-type-filter]').forEach(c =>
+            c.setAttribute('aria-pressed', String(c === chip)));
+        renderTransactionsList();
+    });
+});
+
+document.getElementById('tx-filter-toggle').addEventListener('click', (e) => {
+    const panel = document.getElementById('tx-more-filters');
+    panel.hidden = !panel.hidden;
+    e.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+});
 
 function populateFilterCategories() {
     const filterCatSelect = document.getElementById('filter-category');
     const prevVal = filterCatSelect.value;
-    filterCatSelect.innerHTML = '<option value="all">All Categories</option>';
+    filterCatSelect.innerHTML = '<option value="all">All categories</option>';
     
     state.categories.forEach(cat => {
         const opt = document.createElement('option');
@@ -1141,16 +1143,16 @@ function populateFilterCategories() {
 
 document.getElementById('btn-clear-filters').addEventListener('click', () => {
     document.getElementById('tx-search').value = '';
-    document.getElementById('filter-type').value = 'all';
+    txTypeFilter = 'all';
+    document.querySelectorAll('[data-type-filter]').forEach(c =>
+        c.setAttribute('aria-pressed', String(c.dataset.typeFilter === 'all')));
     document.getElementById('filter-category').value = 'all';
     document.getElementById('filter-sort').value = 'date-desc';
-    const pf = document.getElementById('filter-priority');
-    if (pf) pf.value = 'all';
+    document.getElementById('filter-priority').value = 'all';
     renderTransactionsList();
 });
 
 document.getElementById('tx-search').addEventListener('input', renderTransactionsList);
-document.getElementById('filter-type').addEventListener('change', renderTransactionsList);
 document.getElementById('filter-category').addEventListener('change', renderTransactionsList);
 document.getElementById('filter-sort').addEventListener('change', renderTransactionsList);
 document.getElementById('filter-priority').addEventListener('change', renderTransactionsList);
@@ -1161,12 +1163,13 @@ window.editTransaction = function(id) {
 };
 
 window.deleteTransaction = async function(id) {
-    if (!await confirmDialog({ message: "Are you sure you want to delete this transaction?" })) return;
+    if (!await confirmDialog({ message: "Are you sure you want to delete this transaction?" })) return false;
     state.transactions = state.transactions.filter(t => t.id !== id);
     saveData();
     renderTransactionsList();
     updateDashboard();
     showToast("Transaction deleted successfully", "success");
+    return true;
 };
 
 // --- Category Customizer Page & Modals ---
@@ -1394,9 +1397,16 @@ function openTxModal(tx = null) {
         fillAccountSelect(document.getElementById('tx-account'));
     }
 
+    // Editing is where a transaction is deleted (tap a row in the list to edit it).
+    document.getElementById('btn-delete-tx').hidden = !tx;
     syncAccountFieldVisibility();
     txModal.classList.add('active');
 }
+
+document.getElementById('btn-delete-tx').addEventListener('click', async () => {
+    const id = editingTxId;
+    if (id && await deleteTransaction(id)) closeTxModal();
+});
 
 function closeTxModal() {
     txModal.classList.remove('active');
@@ -1407,53 +1417,6 @@ openTxModalBtn.addEventListener('click', () => openTxModal());
 closeTxModalBtn.addEventListener('click', closeTxModal);
 cancelTxModalBtn.addEventListener('click', closeTxModal);
 document.getElementById('mobile-add-tx-btn').addEventListener('click', () => openTxModal());
-
-// The floating + button sits over the page on phones. Move it out of the way whenever a
-// button or form field scrolls underneath it, so it never hides something you need to tap
-// (e.g. the full-width "Import N transactions" button). It comes back once the spot is clear.
-(function keepFabClear() {
-    const fab = document.getElementById('mobile-add-tx-btn');
-    const main = document.querySelector('.main-content');
-    if (!fab || !main) return;
-    const COVERS = '.btn, button, input, select, textarea';
-    let queued = false;
-
-    function check() {
-        queued = false;
-        if (getComputedStyle(fab).display === 'none') return; // desktop: no FAB
-        // offset* ignore the slide-away transform, so this is where the button sits when shown.
-        const r = { left: fab.offsetLeft, top: fab.offsetTop, width: fab.offsetWidth, height: fab.offsetHeight };
-        r.right = r.left + r.width;
-        r.bottom = r.top + r.height;
-        const pad = 6;
-        // A 4 x 4 grid over the button plus a small margin, so even a thin field is caught.
-        const points = [];
-        for (let i = 0; i < 4; i++) {
-            for (let j = 0; j < 4; j++) {
-                points.push([
-                    r.left - pad + (i * (r.width + 2 * pad)) / 3,
-                    r.top - pad + (j * (r.height + 2 * pad)) / 3,
-                ]);
-            }
-        }
-        const covered = points.some(([x, y]) => document.elementsFromPoint(x, y).some((el) =>
-            el !== fab && !fab.contains(el) && main.contains(el) && el.closest(COVERS)));
-        fab.classList.toggle('fab-out-of-way', covered);
-    }
-
-    function queue() {
-        if (queued) return;
-        queued = true;
-        requestAnimationFrame(check);
-    }
-
-    // Scroll events already arrive at most once a frame: check straight away so the button
-    // moves in the same frame the control slides under it.
-    window.addEventListener('scroll', check, { passive: true });
-    window.addEventListener('resize', queue);
-    new MutationObserver(queue).observe(main, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
-    queue();
-})();
 
 document.getElementById('transaction-form').addEventListener('submit', (e) => {
     e.preventDefault();
