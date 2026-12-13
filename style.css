@@ -4009,3 +4009,191 @@ summary.debt-group-title::-webkit-details-marker { display: none; }
     .tx-group { padding: var(--space-5) var(--space-6) var(--space-3); }
     .tx-cat { max-width: 14rem; }
 }
+
+/* ==========================================================================
+   Budgets & Categories — summary card, then one compact row per category
+   ========================================================================== */
+.form-group[hidden] { display: none; }
+
+.budget-overview {
+    padding: var(--space-5);
+    margin-bottom: var(--space-4);
+}
+
+.budget-overview-label {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.budget-overview-value {
+    margin: 0.15rem 0 var(--space-3);
+    font-family: var(--font-heading);
+    font-size: var(--text-xl);
+    font-weight: 700;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.budget-overview-value span {
+    font-family: var(--font-main);
+    font-size: var(--text-base);
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.budget-overview-sub {
+    margin-top: var(--space-2);
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+}
+
+.budget-overview-wants {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-glass);
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.budget-overview-wants > span:first-child { font-weight: 600; }
+.budget-overview-wants > span:nth-child(2) { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+.budget-overview-wants .btn-text { padding: 0.4rem 0; font-weight: 600; }
+
+.cat-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+.cat-list {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-2) var(--space-4);
+}
+
+.cat-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    padding: 0.7rem var(--space-1);
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--tint-2);
+    color: inherit;
+    font-family: var(--font-main);
+    text-align: left;
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+
+.cat-row:last-child { border-bottom: none; }
+.cat-row:hover { background: var(--tint-1); }
+
+.cat-main,
+.cat-end {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+.cat-end { align-items: flex-end; }
+
+.cat-name-line {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.cat-name {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cat-tag {
+    flex-shrink: 0;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+}
+
+.cat-tag-need {
+    color: var(--color-success);
+    background: color-mix(in srgb, var(--color-success) 12%, transparent);
+}
+
+.cat-tag-want {
+    color: var(--color-accent-ink);
+    background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+
+.cat-sub {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.cat-amount {
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.cat-bar {
+    display: block;
+    height: 5px;
+    margin-top: 0.3rem;
+    border-radius: 999px;
+    background: var(--tint-2);
+    overflow: hidden;
+}
+
+.cat-bar-lg { height: 8px; margin-top: 0; }
+
+.cat-bar-fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-success);
+}
+
+.cat-bar-fill.cat-close { background: var(--color-warning); }
+.cat-bar-fill.cat-over { background: var(--color-danger); }
+.cat-amount.cat-over,
+span.cat-over,
+strong.cat-over { color: var(--color-danger); }
+span.cat-close { color: var(--text-primary); }
+
+.cat-empty {
+    padding: var(--space-6) 0;
+    text-align: center;
+    color: var(--text-muted);
+}
+
+.cat-hint {
+    margin-top: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--text-muted);
+    text-align: center;
+}
+
+@media (min-width: 769px) {
+    .budget-overview, .cat-toolbar, .cat-list, .cat-hint { max-width: 760px; }
+    .cat-list { padding: var(--space-3) var(--space-6); }
+}
