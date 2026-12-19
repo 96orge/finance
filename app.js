@@ -95,18 +95,77 @@ const DEFAULT_CATEGORIES = [
     { id: 'cat-debt', name: 'Debt Repayment', type: 'expense', color: '#ef4444', icon: 'fa-solid fa-hand-holding-dollar', priority: 'need' },
     { id: 'cat-savings', name: 'Savings', type: 'expense', color: '#8b5cf6', icon: 'fa-solid fa-piggy-bank', priority: 'need' },
     { id: 'cat-invest', name: 'Investing', type: 'expense', color: '#6366f1', icon: 'fa-solid fa-arrow-trend-up', priority: 'need' },
+    { id: 'cat-personal-care', name: 'Personal Care', type: 'expense', color: '#d946ef', icon: 'fa-solid fa-spa', priority: 'need' },
+    { id: 'cat-shopping', name: 'Shopping & Clothing', type: 'expense', color: '#f97316', icon: 'fa-solid fa-shirt', priority: 'want' },
+    { id: 'cat-family', name: 'Family & Dependents', type: 'expense', color: '#14b8a6', icon: 'fa-solid fa-people-roof', priority: 'need' },
+    { id: 'cat-giving', name: 'Giving & Donations', type: 'expense', color: '#e11d48', icon: 'fa-solid fa-hand-holding-heart', priority: 'want' },
     { id: 'cat-misc', name: 'Miscellaneous', type: 'expense', color: '#64748b', icon: 'fa-solid fa-circle-nodes', priority: 'want' },
     // Income Categories
     { id: 'cat-salary', name: 'Salary', type: 'income', color: '#10b981', icon: 'fa-solid fa-briefcase', priority: 'need' },
     { id: 'cat-allowance', name: 'Allowance / Stipend', type: 'income', color: '#22c55e', icon: 'fa-solid fa-hand-holding-dollar', priority: 'need' },
     { id: 'cat-freelance', name: 'Freelance & Projects', type: 'income', color: '#14b8a6', icon: 'fa-solid fa-laptop-code', priority: 'need' },
     { id: 'cat-investments', name: 'Investments', type: 'income', color: '#6366f1', icon: 'fa-solid fa-piggy-bank', priority: 'need' },
+    { id: 'cat-business', name: 'Business & Sales', type: 'income', color: '#f59e0b', icon: 'fa-solid fa-store', priority: 'need' },
     { id: 'cat-gift', name: 'Gifts & Others', type: 'income', color: '#ec4899', icon: 'fa-solid fa-gift', priority: 'need' }
 ];
 
 // Categories that a returning user's saved data probably lacks but the app now
 // relies on. Keyed by id so migrateState can add any that are missing.
 const CATEGORIES_BY_ID = Object.fromEntries(DEFAULT_CATEGORIES.map(c => [c.id, c]));
+
+// Icons offered by the icon pickers: [Font Awesome class, what it stands for].
+const CATEGORY_ICONS = [
+    ['fa-solid fa-utensils', 'Food & dining'], ['fa-solid fa-basket-shopping', 'Groceries'], ['fa-solid fa-mug-hot', 'Drinks & snacks'],
+    ['fa-solid fa-house', 'Home & rent'], ['fa-solid fa-bolt', 'Electricity & utilities'], ['fa-solid fa-wifi', 'Airtime & data'],
+    ['fa-solid fa-mobile-screen', 'Phone'], ['fa-solid fa-car', 'Car'], ['fa-solid fa-bus', 'Public transport'],
+    ['fa-solid fa-gas-pump', 'Fuel'], ['fa-solid fa-plane', 'Travel'], ['fa-solid fa-heart-pulse', 'Health'],
+    ['fa-solid fa-spa', 'Personal care'], ['fa-solid fa-scissors', 'Hair & grooming'], ['fa-solid fa-pump-soap', 'Toiletries'],
+    ['fa-solid fa-dumbbell', 'Fitness'], ['fa-solid fa-shirt', 'Clothing'], ['fa-solid fa-cart-shopping', 'Shopping'],
+    ['fa-solid fa-gamepad', 'Games & fun'], ['fa-solid fa-tv', 'TV & streaming'], ['fa-solid fa-graduation-cap', 'Education'],
+    ['fa-solid fa-book', 'Books'], ['fa-solid fa-people-roof', 'Family'], ['fa-solid fa-baby', 'Children'],
+    ['fa-solid fa-paw', 'Pets'], ['fa-solid fa-hand-holding-heart', 'Giving'], ['fa-solid fa-church', 'Place of worship'],
+    ['fa-solid fa-gift', 'Gifts'], ['fa-solid fa-shield-heart', 'Insurance'], ['fa-solid fa-receipt', 'Bills & fees'],
+    ['fa-solid fa-hand-holding-dollar', 'Debt & loans'], ['fa-solid fa-piggy-bank', 'Savings'], ['fa-solid fa-arrow-trend-up', 'Investing'],
+    ['fa-solid fa-coins', 'Money'], ['fa-solid fa-briefcase', 'Work & salary'], ['fa-solid fa-laptop-code', 'Freelance'],
+    ['fa-solid fa-store', 'Business'], ['fa-solid fa-circle-nodes', 'Other']
+];
+const GOAL_ICONS = [
+    ['fa-solid fa-bullseye', 'Target'], ['fa-solid fa-shield-halved', 'Safety net'], ['fa-solid fa-umbrella', 'Rainy day'],
+    ['fa-solid fa-graduation-cap', 'Learning'], ['fa-solid fa-house', 'Home'], ['fa-solid fa-car', 'Vehicle'],
+    ['fa-solid fa-plane', 'Travel'], ['fa-solid fa-laptop', 'Gadget'], ['fa-solid fa-mobile-screen', 'Phone'],
+    ['fa-solid fa-ring', 'Wedding'], ['fa-solid fa-baby', 'Baby'], ['fa-solid fa-store', 'Business'],
+    ['fa-solid fa-gift', 'Gift'], ['fa-solid fa-piggy-bank', 'Savings']
+];
+
+// Build a grid of icon radio buttons inside `container` (a .icon-picker).
+function buildIconPicker(container, icons) {
+    const name = `${container.id}-choice`;
+    container.innerHTML = icons.map(([icon, label], i) => {
+        const id = `${name}-${i}`;
+        return `<input type="radio" name="${name}" id="${id}" value="${icon}">` +
+            `<label for="${id}" title="${label}"><i class="${icon}" aria-hidden="true"></i><span class="sr-only">${label}</span></label>`;
+    }).join('');
+}
+
+function getIconPicker(id) {
+    const checked = document.querySelector(`#${id} input:checked`);
+    return checked ? checked.value : '';
+}
+
+// Select `icon` in the picker; an icon that isn't offered (from older data) is
+// added as an extra choice so editing never silently changes it.
+function setIconPicker(id, icon) {
+    const picker = document.getElementById(id);
+    let radio = Array.from(picker.querySelectorAll('input')).find(r => r.value === icon);
+    if (!radio && icon) {
+        const n = picker.querySelectorAll('input').length;
+        picker.insertAdjacentHTML('afterbegin',
+            `<input type="radio" name="${id}-choice" id="${id}-choice-${n}" value="${icon}">` +
+            `<label for="${id}-choice-${n}" title="Current icon"><i class="${icon}" aria-hidden="true"></i><span class="sr-only">Current icon</span></label>`);
+        radio = picker.querySelector('input');
+    }
+    (radio || picker.querySelector('input')).checked = true;
+}
 
 // Best-guess need/want split for pre-existing custom categories, by keyword.
 const WANT_KEYWORDS = ['entertainment', 'junk', 'snack', 'fun', 'game', 'gaming', 'shopping', 'subscription', 'streaming', 'eating out', 'takeout', 'fast food', 'leisure', 'hobby', 'party', 'alcohol', 'misc'];
@@ -165,6 +224,22 @@ function migrateState() {
             state.categories.push({ ...CATEGORIES_BY_ID[id] });
         }
     });
+
+    // Offer the categories added in Dec 2026 to existing users, once. Skip any
+    // whose name the user already has, and give a self-made "Personal Care"
+    // the new icon if it still uses the generic default.
+    if (!state.settings.addedCategoriesV2) {
+        const NEW_IDS = ['cat-personal-care', 'cat-shopping', 'cat-family', 'cat-giving', 'cat-business'];
+        NEW_IDS.forEach(id => {
+            const def = CATEGORIES_BY_ID[id];
+            const same = state.categories.find(c => c.id === id ||
+                (c.type === def.type && (c.name || '').trim().toLowerCase() === def.name.toLowerCase()));
+            if (!same) state.categories.push({ ...def });
+        });
+        const care = state.categories.find(c => c.type === 'expense' && /personal\s*care/i.test(c.name || ''));
+        if (care && care.icon === 'fa-solid fa-cart-shopping') care.icon = 'fa-solid fa-spa';
+        state.settings.addedCategoriesV2 = true;
+    }
 
     // Normalise debt records.
     state.debts.forEach(d => {
@@ -1491,14 +1566,8 @@ function openCatModal(cat = null) {
     catColorInput.value = color;
     catColorHexText.textContent = color.toUpperCase();
     document.getElementById(cat && cat.priority === 'want' ? 'cat-priority-want' : 'cat-priority-need').checked = true;
-    const iconSelect = document.getElementById('cat-icon');
-    if (cat && !Array.from(iconSelect.options).some(o => o.value === cat.icon)) {
-        const opt = document.createElement('option');
-        opt.value = cat.icon;
-        opt.textContent = 'Current icon';
-        iconSelect.appendChild(opt);
-    }
-    if (cat) iconSelect.value = cat.icon; else iconSelect.selectedIndex = 0;
+    buildIconPicker(document.getElementById('cat-icon'), CATEGORY_ICONS);
+    setIconPicker('cat-icon', cat ? cat.icon : 'fa-solid fa-cart-shopping');
     document.getElementById('cat-limit').value = cat && state.budgets[cat.id] ? state.budgets[cat.id] : '';
     document.getElementById('btn-delete-cat').hidden = !cat;
     syncCatModalFields();
@@ -1542,7 +1611,7 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
     const priority = type === 'expense' && priorityRadio ? priorityRadio.value : 'need';
     const name = document.getElementById('cat-name').value.trim();
     const color = catColorInput.value;
-    const icon = document.getElementById('cat-icon').value;
+    const icon = getIconPicker('cat-icon');
     const limit = parseFloat(document.getElementById('cat-limit').value);
 
     if (!name) {
@@ -2468,7 +2537,8 @@ function openQuickAddModal(id = null) {
     fillAccountSelect(document.getElementById('qa-account'), qa ? (qa.accountId || '') : undefined);
     document.getElementById('qa-label').value = qa ? qa.label : '';
     document.getElementById('qa-amount').value = qa ? qa.amount : '';
-    document.getElementById('qa-icon').value = qa ? (qa.icon || 'fa-solid fa-bolt') : 'fa-solid fa-bolt';
+    buildIconPicker(document.getElementById('qa-icon'), CATEGORY_ICONS);
+    setIconPicker('qa-icon', qa ? (qa.icon || 'fa-solid fa-bolt') : 'fa-solid fa-bolt');
     syncAccountFieldVisibility();
     quickAddModal.classList.add('active');
 }
@@ -2493,7 +2563,7 @@ document.getElementById('quick-add-form').addEventListener('submit', (e) => {
     const type = document.querySelector('input[name="qa-type"]:checked').value;
     const categoryId = document.getElementById('qa-category').value;
     const amount = parseFloat(document.getElementById('qa-amount').value);
-    const icon = document.getElementById('qa-icon').value;
+    const icon = getIconPicker('qa-icon');
     const accountId = document.getElementById('qa-account').value || null;
 
     if (!label || !categoryId || isNaN(amount) || amount <= 0) {
@@ -3168,7 +3238,8 @@ function openGoalModal(id = null) {
     document.getElementById('goal-name').value = g ? g.name : '';
     document.getElementById('goal-target').value = g ? g.targetAmount : '';
     document.getElementById('goal-date').value = g && g.targetDate ? g.targetDate : '';
-    document.getElementById('goal-icon').value = g ? (g.icon || 'fa-solid fa-bullseye') : 'fa-solid fa-bullseye';
+    buildIconPicker(document.getElementById('goal-icon'), GOAL_ICONS);
+    setIconPicker('goal-icon', g ? (g.icon || 'fa-solid fa-bullseye') : 'fa-solid fa-bullseye');
     document.getElementById('goal-color').value = g ? g.color : '#8b5cf6';
     goalModal.classList.add('active');
 }
@@ -3180,7 +3251,7 @@ document.getElementById('goal-form').addEventListener('submit', (e) => {
     const name = document.getElementById('goal-name').value.trim();
     const targetAmount = parseFloat(document.getElementById('goal-target').value);
     const targetDate = document.getElementById('goal-date').value || null;
-    const icon = document.getElementById('goal-icon').value;
+    const icon = getIconPicker('goal-icon');
     const color = document.getElementById('goal-color').value;
     if (!name || isNaN(targetAmount) || targetAmount <= 0) {
         showToast('Fill in a name and target amount', 'danger');

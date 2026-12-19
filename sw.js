@@ -1,5 +1,5 @@
 // Bump when SHELL_ASSETS or the caching strategy changes; old caches are deleted on activate.
-const CACHE_VERSION = 'steady-v6';
+const CACHE_VERSION = 'steady-v7';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 
 // Saved on install, so the app works offline straight after the first visit.

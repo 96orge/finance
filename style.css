@@ -4197,3 +4197,57 @@ span.cat-close { color: var(--text-primary); }
     .budget-overview, .cat-toolbar, .cat-list, .cat-hint { max-width: 760px; }
     .cat-list { padding: var(--space-3) var(--space-6); }
 }
+
+/* --- Icon picker (category, quick add and goal forms) ---
+   A grid of real icons instead of a <select>: phones draw native option
+   lists without the icon font, so glyphs showed as empty boxes there. */
+.form-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.form-row-2 > .form-group:has(.icon-picker) {
+    grid-column: 1 / -1;
+}
+
+.icon-picker {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    gap: var(--space-2);
+}
+
+.icon-picker input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.icon-picker label {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    min-height: 44px;
+    border-radius: 12px;
+    border: 1px solid var(--border-glass);
+    background: var(--tint-1);
+    color: var(--text-secondary);
+    font-size: 1.1rem;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.icon-picker label:hover {
+    border-color: var(--color-decor);
+}
+
+.icon-picker input:checked + label {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: var(--on-primary);
+}
+
+.icon-picker input:focus-visible + label {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+}
