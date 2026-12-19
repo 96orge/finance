@@ -99,10 +99,12 @@ test('phones have one menu: the bottom bar, with everything else grouped under M
     await expect(page.locator('#mobile-menu-btn')).toHaveCount(0);
     await page.locator('.mobile-bottom-nav [data-tab="more"]').click();
     await expect(page.locator('#view-more .more-group-label')).toHaveText(['Plan', 'Help', 'App', 'Theme']);
-    // Pages already in the bottom bar are not repeated under More; Budgets moved here.
+    // Pages already in the bottom bar are not repeated under More; Transactions moved here
+    // (and to the top of Home) when Budgets took its place in the bar.
     await expect(page.locator('#view-more [data-tab="assistant"]')).toHaveCount(0);
-    await page.locator('#view-more [data-tab="categories"]').click();
-    await expect(page.locator('#page-title')).toHaveText('Budgets & Categories');
+    await expect(page.locator('#view-more [data-tab="categories"]')).toHaveCount(0);
+    await page.locator('#view-more [data-tab="transactions"]').click();
+    await expect(page.locator('#page-title')).toHaveText('Transactions');
 });
 
 test('"Add Transaction" is the main button only where adding a transaction is the main job', async ({ page }) => {

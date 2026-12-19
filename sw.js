@@ -1,5 +1,5 @@
 // Bump when SHELL_ASSETS or the caching strategy changes; old caches are deleted on activate.
-const CACHE_VERSION = 'steady-v10';
+const CACHE_VERSION = 'steady-v12';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 
 // Saved on install, so the app works offline straight after the first visit.
@@ -52,9 +52,11 @@ self.addEventListener('fetch', (e) => {
   }
 
   // The app's own code: network first, so online users always get the latest version;
-  // the cache is only a fallback when offline.
+  // the cache is only a fallback when offline. 'no-cache' asks the server every time
+  // (a quick "not modified" when nothing changed): GitHub Pages lets browsers keep files
+  // for 10 minutes, which hid a fresh release from phones for that long.
   e.respondWith(
-    fetch(e.request).then((res) => {
+    fetch(e.request, { cache: 'no-cache' }).then((res) => {
       if (res.ok) {
         const copy = res.clone();
         caches.open(SHELL_CACHE).then((c) => c.put(e.request, copy));
