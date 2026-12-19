@@ -167,6 +167,56 @@ function setIconPicker(id, icon) {
     (radio || picker.querySelector('input')).checked = true;
 }
 
+// Ready-made colors for categories and goals: bright enough to read as icon
+// colors on both the cream and the dark theme. Any other color is one tap away.
+const SWATCH_COLORS = [
+    ['#ef4444', 'Red'], ['#f43f5e', 'Rose'], ['#ec4899', 'Pink'], ['#d946ef', 'Magenta'],
+    ['#8b5cf6', 'Violet'], ['#6366f1', 'Indigo'], ['#3b82f6', 'Blue'], ['#0ea5e9', 'Sky'],
+    ['#06b6d4', 'Cyan'], ['#14b8a6', 'Teal'], ['#10b981', 'Green'],
+    ['#f59e0b', 'Amber'], ['#f97316', 'Orange'], ['#a0612f', 'Rust'], ['#64748b', 'Slate']
+];
+
+// Turn `#<id>-swatches` into round color buttons in front of its "any other
+// color" button, which wraps the real <input type="color" id="<id>">. The input
+// stays the value everyone reads; the swatches just set it.
+function initColorPicker(id) {
+    const input = document.getElementById(id);
+    const box = document.getElementById(`${id}-swatches`);
+    box.insertAdjacentHTML('afterbegin', SWATCH_COLORS.map(([hex, label], i) =>
+        `<input type="radio" name="${id}-swatch" id="${id}-swatch-${i}" value="${hex}">` +
+        `<label for="${id}-swatch-${i}" class="color-swatch" style="--swatch:${hex}" title="${label}"><span class="sr-only">${label}</span></label>`
+    ).join(''));
+    box.addEventListener('change', (e) => {
+        if (e.target.type !== 'radio') return;
+        input.value = e.target.value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    input.addEventListener('input', () => syncColorPicker(id));
+}
+
+function syncColorPicker(id) {
+    const input = document.getElementById(id);
+    const value = input.value.toLowerCase();
+    let match = false;
+    document.querySelectorAll(`#${id}-swatches input[type="radio"]`).forEach(r => {
+        r.checked = r.value === value;
+        match = match || r.checked;
+    });
+    const custom = input.closest('.color-swatch-custom');
+    custom.classList.toggle('is-selected', !match);
+    custom.style.setProperty('--swatch', match ? '' : value);
+}
+
+function setColorPicker(id, color) {
+    document.getElementById(id).value = color;
+    syncColorPicker(id);
+}
+
+// Show the chosen color on the selected icon, as a preview of the result.
+function tintIconPicker(id, color) {
+    document.getElementById(id).style.setProperty('--pick', color);
+}
+
 // Best-guess need/want split for pre-existing custom categories, by keyword.
 const WANT_KEYWORDS = ['entertainment', 'junk', 'snack', 'fun', 'game', 'gaming', 'shopping', 'subscription', 'streaming', 'eating out', 'takeout', 'fast food', 'leisure', 'hobby', 'party', 'alcohol', 'misc'];
 
@@ -1537,11 +1587,10 @@ const openCatModalBtn = document.getElementById('btn-create-category');
 const closeCatModalBtn = document.getElementById('btn-close-cat-modal');
 const cancelCatModalBtn = document.getElementById('btn-cancel-cat');
 const catColorInput = document.getElementById('cat-color');
-const catColorHexText = document.getElementById('cat-color-hex');
-
-catColorInput.addEventListener('input', (e) => {
-    catColorHexText.textContent = e.target.value.toUpperCase();
-});
+initColorPicker('cat-color');
+initColorPicker('goal-color');
+catColorInput.addEventListener('input', () => tintIconPicker('cat-icon', catColorInput.value));
+document.getElementById('goal-color').addEventListener('input', (e) => tintIconPicker('goal-icon', e.target.value));
 
 // Id of the category being edited, or null when creating one.
 let editingCatId = null;
@@ -1563,8 +1612,8 @@ function openCatModal(cat = null) {
     document.getElementById('cat-type-group').hidden = Boolean(cat);
     document.getElementById('cat-name').value = cat ? cat.name : '';
     const color = cat ? cat.color : '#8b5cf6';
-    catColorInput.value = color;
-    catColorHexText.textContent = color.toUpperCase();
+    setColorPicker('cat-color', color);
+    tintIconPicker('cat-icon', color);
     document.getElementById(cat && cat.priority === 'want' ? 'cat-priority-want' : 'cat-priority-need').checked = true;
     buildIconPicker(document.getElementById('cat-icon'), CATEGORY_ICONS);
     setIconPicker('cat-icon', cat ? cat.icon : 'fa-solid fa-cart-shopping');
@@ -3240,7 +3289,8 @@ function openGoalModal(id = null) {
     document.getElementById('goal-date').value = g && g.targetDate ? g.targetDate : '';
     buildIconPicker(document.getElementById('goal-icon'), GOAL_ICONS);
     setIconPicker('goal-icon', g ? (g.icon || 'fa-solid fa-bullseye') : 'fa-solid fa-bullseye');
-    document.getElementById('goal-color').value = g ? g.color : '#8b5cf6';
+    setColorPicker('goal-color', g ? g.color : '#8b5cf6');
+    tintIconPicker('goal-icon', g ? g.color : '#8b5cf6');
     goalModal.classList.add('active');
 }
 window.openGoalModal = openGoalModal;

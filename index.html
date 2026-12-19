@@ -1018,18 +1018,18 @@
                     </div>
                 </div>
 
-                <div class="form-row-2">
-                    <div class="form-group">
-                        <label for="cat-color">Color</label>
-                        <div class="color-picker-container">
+                <div class="form-group">
+                    <span class="form-label" id="cat-color-label">Color</span>
+                    <div class="color-swatches" id="cat-color-swatches" role="radiogroup" aria-labelledby="cat-color-label">
+                        <label class="color-swatch-custom" title="Any other color">
                             <input type="color" id="cat-color" value="#8b5cf6">
-                            <span class="color-preview-text" id="cat-color-hex">#8b5cf6</span>
-                        </div>
+                            <i class="fa-solid fa-eye-dropper" aria-hidden="true"></i><span class="sr-only">Any other color</span>
+                        </label>
                     </div>
-                    <div class="form-group">
-                        <span class="form-label" id="cat-icon-label">Icon</span>
-                        <div class="icon-picker" id="cat-icon" role="radiogroup" aria-labelledby="cat-icon-label"></div>
-                    </div>
+                </div>
+                <div class="form-group">
+                    <span class="form-label" id="cat-icon-label">Icon</span>
+                    <div class="icon-picker" id="cat-icon" role="radiogroup" aria-labelledby="cat-icon-label"></div>
                 </div>
 
                 <button type="button" class="btn-text tx-delete-link" id="btn-delete-cat" hidden>
@@ -1341,17 +1341,18 @@
                         <input type="date" id="goal-date">
                     </div>
                 </div>
-                <div class="form-row-2">
-                    <div class="form-group">
-                        <label for="goal-color">Colour</label>
-                        <div class="color-picker-container">
+                <div class="form-group">
+                    <span class="form-label" id="goal-color-label">Color</span>
+                    <div class="color-swatches" id="goal-color-swatches" role="radiogroup" aria-labelledby="goal-color-label">
+                        <label class="color-swatch-custom" title="Any other color">
                             <input type="color" id="goal-color" value="#8b5cf6">
-                        </div>
+                            <i class="fa-solid fa-eye-dropper" aria-hidden="true"></i><span class="sr-only">Any other color</span>
+                        </label>
                     </div>
-                    <div class="form-group">
-                        <span class="form-label" id="goal-icon-label">Icon</span>
-                        <div class="icon-picker" id="goal-icon" role="radiogroup" aria-labelledby="goal-icon-label"></div>
-                    </div>
+                </div>
+                <div class="form-group">
+                    <span class="form-label" id="goal-icon-label">Icon</span>
+                    <div class="icon-picker" id="goal-icon" role="radiogroup" aria-labelledby="goal-icon-label"></div>
                 </div>
                 <div class="modal-actions">
                     <button type="button" class="btn btn-text" onclick="document.getElementById('goal-modal').classList.remove('active')">Cancel</button>
