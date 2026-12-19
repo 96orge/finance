@@ -953,6 +953,7 @@
                         </select>
                     </div>
                 </div>
+                <p class="field-hint" id="tx-category-hint" aria-live="polite" hidden></p>
 
                 <div class="form-group" data-account-field hidden>
                     <label for="tx-account">Account</label>
@@ -997,6 +998,11 @@
                 <div class="form-group">
                     <label for="cat-name">Category Name</label>
                     <input type="text" id="cat-name" placeholder="e.g. Gym, Subscriptions, Freelancing" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="cat-examples">What goes here <span class="label-hint">(optional, separate with commas)</span></label>
+                    <input type="text" id="cat-examples" placeholder="e.g. Gym membership, protein, sportswear">
                 </div>
 
                 <div class="form-group" id="cat-limit-group">
