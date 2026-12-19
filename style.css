@@ -1692,12 +1692,6 @@ h3 + .section-desc { margin-top: 0; }
     cursor: pointer;
 }
 
-.color-preview-text {
-    font-family: monospace;
-    font-size: 0.9rem;
-    color: var(--text-secondary);
-}
-
 /* Settings / Data View style */
 .settings-card {
     padding: 2.25rem;
@@ -4250,4 +4244,77 @@ span.cat-close { color: var(--text-primary); }
 .icon-picker input:focus-visible + label {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+}
+
+/* A picked color previews on the selected icon (category and goal forms). */
+.icon-picker[style*="--pick"] input:checked + label {
+    background: color-mix(in srgb, var(--pick) 16%, transparent);
+    border-color: var(--pick);
+    color: var(--pick);
+    box-shadow: inset 0 0 0 1px var(--pick);
+}
+
+/* --- Color swatches: tap a ready-made color, or the dropper for any other --- */
+.color-swatches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+    gap: var(--space-2);
+    padding: 4px;
+}
+
+.color-swatches input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.color-swatch,
+.color-swatch-custom {
+    position: relative;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    min-height: 36px;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.color-swatch {
+    background: var(--swatch);
+    box-shadow: inset 0 0 0 1px var(--border-glass);
+}
+
+/* Selected: a ring in the page colour, then one in the swatch colour. */
+.color-swatches input:checked + .color-swatch,
+.color-swatch-custom.is-selected {
+    box-shadow: 0 0 0 3px var(--bg-secondary), 0 0 0 5px var(--swatch, var(--color-decor));
+}
+
+.color-swatches input:focus-visible + .color-swatch,
+.color-swatch-custom:focus-within {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 5px;
+}
+
+.color-swatch-custom {
+    background: var(--swatch, var(--tint-1));
+    border: 1px dashed var(--color-decor);
+    color: var(--text-secondary);
+}
+
+.color-swatch-custom.is-selected {
+    border-style: solid;
+    border-color: transparent;
+    color: var(--on-primary);
+}
+
+.color-swatch-custom input[type="color"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+    border: 0;
+    padding: 0;
 }

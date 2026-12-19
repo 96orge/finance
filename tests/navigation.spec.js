@@ -243,3 +243,26 @@ test('categories: Personal Care and friends exist, and icons are picked from a g
     await page.locator('#btn-save-cat').click();
     expect(await page.evaluate(() => state.categories.find((c) => c.id === 'cat-mine').icon)).toBe('fa-solid fa-scissors');
 });
+
+test('categories: colors are picked from swatches, with any other color one tap away', async ({ page }) => {
+    await openApp(page, RICH_STATE);
+    await goToTab(page, 'categories');
+    await page.locator('.cat-row[data-cat-id="cat-food"]').click();
+    const swatches = page.locator('#cat-color-swatches');
+    // The current color is selected, and previews on the chosen icon.
+    await expect(swatches.locator('input:checked')).toHaveValue('#f59e0b');
+    await expect(page.locator('#cat-icon')).toHaveAttribute('style', /--pick:\s*#f59e0b/);
+
+    await swatches.getByTitle('Teal').click();
+    await expect(page.locator('#cat-icon')).toHaveAttribute('style', /--pick:\s*#14b8a6/);
+    await page.locator('#btn-save-cat').click();
+    expect(await page.evaluate(() => state.categories.find((c) => c.id === 'cat-food').color)).toBe('#14b8a6');
+
+    // A color that isn't a swatch shows on the "any other color" button instead.
+    await page.locator('.cat-row[data-cat-id="cat-food"]').click();
+    await page.locator('#cat-color').evaluate((el) => { el.value = '#123456'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+    await expect(swatches.locator('input:checked')).toHaveCount(0);
+    await expect(swatches.locator('.color-swatch-custom')).toHaveClass(/is-selected/);
+    await page.locator('#btn-save-cat').click();
+    expect(await page.evaluate(() => state.categories.find((c) => c.id === 'cat-food').color)).toBe('#123456');
+});
