@@ -51,10 +51,10 @@ test.describe('phone layout', () => {
 test.describe('bottom bar', () => {
     test.skip(({ isMobile }) => !isMobile, 'the bottom bar only shows on phones');
 
-    test('has Home, Transactions, Add, Ask AI and More, with nothing floating over the page', async ({ page }) => {
+    test('has Home, Budgets, Add, Ask AI and More, with nothing floating over the page', async ({ page }) => {
         await openApp(page, RICH_STATE);
         const bar = page.locator('.mobile-bottom-nav');
-        await expect(bar.locator('.mobile-nav-btn span')).toHaveText(['Home', 'Transactions', 'Ask AI', 'More']);
+        await expect(bar.locator('.mobile-nav-btn span')).toHaveText(['Home', 'Budgets', 'Ask AI', 'More']);
         await expect(bar.locator('.mobile-nav-btn[data-tab="dashboard"] i')).toHaveClass(/fa-money-bill-wave/);
         await expect(bar.locator('[data-tab="more"] svg.more-icon')).toBeVisible();
         await expect(page.locator('.mobile-fab')).toHaveCount(0);
@@ -71,5 +71,16 @@ test.describe('bottom bar', () => {
         await bar.locator('[data-tab="assistant"]').click();
         await expect(page.locator('#view-assistant')).toHaveClass(/\bactive\b/);
         await expect(page.locator('#page-title')).toHaveText('Assistant');
+
+        // Budgets is in the bar; Transactions is a link at the top right of Home only.
+        await bar.locator('[data-tab="categories"]').click();
+        await expect(page.locator('#view-categories')).toHaveClass(/\bactive\b/);
+        const txLink = page.locator('.mobile-top-bar .topbar-link');
+        await expect(txLink).toBeHidden();
+        await bar.locator('[data-tab="dashboard"]').click();
+        await expect(txLink).toBeVisible();
+        await txLink.click();
+        await expect(page.locator('#view-transactions')).toHaveClass(/\bactive\b/);
+        await expect(txLink).toBeHidden();
     });
 });
