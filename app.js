@@ -113,6 +113,60 @@ const DEFAULT_CATEGORIES = [
 // relies on. Keyed by id so migrateState can add any that are missing.
 const CATEGORIES_BY_ID = Object.fromEntries(DEFAULT_CATEGORIES.map(c => [c.id, c]));
 
+// What usually goes in each built-in category, shown on the Budgets list and
+// when adding a transaction, and used to suggest a category from the title.
+// A user's own wording (cat.examples) wins over these.
+const CATEGORY_EXAMPLES = {
+    'cat-housing': 'Rent, service charge, repairs, furniture, cleaning, estate levy',
+    'cat-food': 'Foodstuff, groceries, market, supermarket, lunch, eating out, snacks, food delivery',
+    'cat-transport': 'Bolt, Uber, bus, keke, okada, fuel, car repairs, parking, tolls',
+    'cat-entertainment': 'Cinema, outings, games, Netflix, Showmax, DSTV, concerts, hobbies',
+    'cat-utilities': 'Electricity, prepaid meter, water, gas, internet, airtime, data, waste bill',
+    'cat-healthcare': 'Hospital, pharmacy, drugs, lab tests, HMO, dentist, glasses',
+    'cat-career': 'Courses, exams, certifications, textbooks, conferences, your school fees',
+    'cat-debt': 'Loan repayments, credit card, buy now pay later, paying back friends',
+    'cat-savings': 'Emergency fund, PiggyVest, Cowrywise, ajo, esusu, target savings',
+    'cat-invest': 'Stocks, mutual funds, T-bills, crypto, real estate',
+    'cat-personal-care': 'Barber, salon, hair, nails, toiletries, skincare, perfume, laundry',
+    'cat-shopping': 'Clothes, shoes, bags, accessories, gadgets, home items',
+    'cat-family': 'Money for parents or siblings, children, kids school fees, family events',
+    'cat-giving': 'Tithe, offering, charity, donations, contributions, wedding gifts',
+    'cat-misc': 'Bank charges, SMS alerts, anything that fits nowhere else',
+    'cat-salary': 'Monthly pay, bonus, overtime, 13th month',
+    'cat-allowance': 'Stipend, upkeep, pocket money',
+    'cat-freelance': 'Gigs, contracts, side projects, consulting',
+    'cat-investments': 'Dividends, interest, investment returns',
+    'cat-business': 'Product sales, POS business, services you sell',
+    'cat-gift': 'Cash gifts, refunds, money from family'
+};
+
+function categoryExamples(cat) {
+    if (!cat) return '';
+    return typeof cat.examples === 'string' ? cat.examples : (CATEGORY_EXAMPLES[cat.id] || '');
+}
+
+const SUGGEST_SKIP = new Set(['and', 'the', 'for', 'your', 'from', 'that', 'fits', 'nowhere', 'else', 'anything', 'money', 'items', 'other', 'you', 'sell', 'back', 'pay']);
+
+// Best category for a transaction title, judged by the examples: the longest
+// example (phrase or word) found in the title wins. null when nothing matches.
+function suggestCategory(title, type) {
+    const text = ` ${String(title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+    if (text.trim().length < 3) return null;
+    let best = null;
+    let bestLen = 0;
+    state.categories.filter(c => c.type === type).forEach(cat => {
+        const phrases = categoryExamples(cat).toLowerCase().split(/[,;]+/).map(t => t.replace(/[^a-z0-9]+/g, ' ').trim()).filter(Boolean);
+        const terms = new Set(phrases);
+        phrases.forEach(p => p.split(' ').forEach(w => { if (w.length >= 3 && !SUGGEST_SKIP.has(w)) terms.add(w); }));
+        terms.forEach(t => {
+            // Whole words only; allow a plural "s" on the title's side.
+            const hit = text.includes(` ${t} `) || text.includes(` ${t}s `);
+            if (hit && t.length > bestLen) { best = cat; bestLen = t.length; }
+        });
+    });
+    return best;
+}
+
 // Icons offered by the icon pickers: [Font Awesome class, what it stands for].
 const CATEGORY_ICONS = [
     ['fa-solid fa-utensils', 'Food & dining'], ['fa-solid fa-basket-shopping', 'Groceries'], ['fa-solid fa-mug-hot', 'Drinks & snacks'],
@@ -1372,6 +1426,7 @@ function renderCategoriesManager() {
                 <span class="tx-icon" style="--cat:${cat.color}"><i class="${cat.icon}" aria-hidden="true"></i></span>
                 <span class="cat-main">
                     <span class="cat-name-line"><span class="cat-name">${escapeHtml(cat.name)}</span>${tag}</span>
+                    ${categoryExamples(cat) ? `<span class="cat-examples">${escapeHtml(categoryExamples(cat))}</span>` : ''}
                     ${bar}
                 </span>
                 <span class="cat-end">${end}</span>
@@ -1487,7 +1542,37 @@ function toggleTxModalCategories() {
 }
 
 document.querySelectorAll('input[name="tx-type"]').forEach(input => {
-    input.addEventListener('change', toggleTxModalCategories);
+    input.addEventListener('change', () => { toggleTxModalCategories(); suggestTxCategory(); updateTxCategoryHint(); });
+});
+
+// While adding a transaction, the category follows the title (until the user
+// picks one), and a line under it says what the chosen category covers.
+let txCategoryTouched = false;
+let txCategorySuggested = false;
+
+function updateTxCategoryHint() {
+    const hint = document.getElementById('tx-category-hint');
+    const cat = state.categories.find(c => c.id === document.getElementById('tx-category').value);
+    const examples = categoryExamples(cat);
+    hint.hidden = !examples;
+    hint.innerHTML = examples
+        ? `${txCategorySuggested ? '<strong>Suggested from the title.</strong> ' : ''}${escapeHtml(cat.name)} covers: ${escapeHtml(examples)}`
+        : '';
+}
+
+function suggestTxCategory() {
+    if (editingTxId || txCategoryTouched) return;
+    const type = document.querySelector('input[name="tx-type"]:checked').value;
+    const cat = suggestCategory(document.getElementById('tx-title').value, type);
+    if (cat) document.getElementById('tx-category').value = cat.id;
+    txCategorySuggested = Boolean(cat);
+}
+
+document.getElementById('tx-title').addEventListener('input', () => { suggestTxCategory(); updateTxCategoryHint(); });
+document.getElementById('tx-category').addEventListener('change', () => {
+    txCategoryTouched = true;
+    txCategorySuggested = false;
+    updateTxCategoryHint();
 });
 
 // --- Transaction Actions: Create Modal & Form Handling ---
@@ -1521,6 +1606,10 @@ function openTxModal(tx = null) {
         document.getElementById('tx-notes').value = '';
         fillAccountSelect(document.getElementById('tx-account'));
     }
+
+    txCategoryTouched = false;
+    txCategorySuggested = false;
+    updateTxCategoryHint();
 
     // Editing is where a transaction is deleted (tap a row in the list to edit it).
     document.getElementById('btn-delete-tx').hidden = !tx;
@@ -1611,6 +1700,7 @@ function openCatModal(cat = null) {
     // A category's type stays fixed once it exists: its transactions depend on it.
     document.getElementById('cat-type-group').hidden = Boolean(cat);
     document.getElementById('cat-name').value = cat ? cat.name : '';
+    document.getElementById('cat-examples').value = categoryExamples(cat);
     const color = cat ? cat.color : '#8b5cf6';
     setColorPicker('cat-color', color);
     tintIconPicker('cat-icon', color);
@@ -1659,6 +1749,7 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
     const priorityRadio = document.querySelector('input[name="cat-priority"]:checked');
     const priority = type === 'expense' && priorityRadio ? priorityRadio.value : 'need';
     const name = document.getElementById('cat-name').value.trim();
+    const examples = document.getElementById('cat-examples').value.trim();
     const color = catColorInput.value;
     const icon = getIconPicker('cat-icon');
     const limit = parseFloat(document.getElementById('cat-limit').value);
@@ -1675,6 +1766,10 @@ document.getElementById('category-form').addEventListener('submit', (e) => {
         cat = { id: makeId('cat'), name, type, color, icon, priority };
         state.categories.push(cat);
     }
+    // Keep only wording that differs from the built-in examples, so improved
+    // built-in examples still reach categories the user never reworded.
+    if (examples === (CATEGORY_EXAMPLES[cat.id] || '')) delete cat.examples;
+    else cat.examples = examples;
     if (cat.type === 'expense') {
         if (limit > 0) state.budgets[cat.id] = limit;
         else delete state.budgets[cat.id];

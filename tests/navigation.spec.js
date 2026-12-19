@@ -266,3 +266,37 @@ test('categories: colors are picked from swatches, with any other color one tap 
     await page.locator('#btn-save-cat').click();
     expect(await page.evaluate(() => state.categories.find((c) => c.id === 'cat-food').color)).toBe('#123456');
 });
+
+test('categories say what goes in them, and adding a transaction suggests one from the title', async ({ page }) => {
+    await openApp(page, RICH_STATE);
+
+    // The Budgets list shows examples under each category.
+    await goToTab(page, 'categories');
+    await expect(page.locator('.cat-row[data-cat-id="cat-personal-care"] .cat-examples')).toContainText('Barber');
+
+    // Adding by hand: the title picks the category, and the hint says what it covers.
+    await page.evaluate(() => openTxModal());
+    const hint = page.locator('#tx-category-hint');
+    await page.locator('#tx-title').fill('Barber shop haircut');
+    await expect(page.locator('#tx-category')).toHaveValue('cat-personal-care');
+    await expect(hint).toContainText('Suggested from the title');
+    await expect(hint).toContainText('Personal Care covers: Barber');
+    await page.locator('#tx-title').fill('Car repairs at mechanic');
+    await expect(page.locator('#tx-category')).toHaveValue('cat-transport');
+
+    // Once the user picks a category, typing no longer changes it.
+    await page.locator('#tx-category').selectOption('cat-misc');
+    await expect(hint).not.toContainText('Suggested');
+    await page.locator('#tx-title').fill('Barber');
+    await expect(page.locator('#tx-category')).toHaveValue('cat-misc');
+    await page.evaluate(() => closeTxModal());
+
+    // Your own wording for a category is saved, and used for suggestions.
+    await page.locator('.cat-row[data-cat-id="cat-entertainment"]').click();
+    await page.locator('#cat-examples').fill('Gym, sportswear');
+    await page.locator('#btn-save-cat').click();
+    await expect(page.locator('.cat-row[data-cat-id="cat-entertainment"] .cat-examples')).toHaveText('Gym, sportswear');
+    await page.evaluate(() => openTxModal());
+    await page.locator('#tx-title').fill('Gym membership');
+    await expect(page.locator('#tx-category')).toHaveValue('cat-entertainment');
+});
