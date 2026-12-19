@@ -300,3 +300,17 @@ test('categories say what goes in them, and adding a transaction suggests one fr
     await page.locator('#tx-title').fill('Gym membership');
     await expect(page.locator('#tx-category')).toHaveValue('cat-entertainment');
 });
+
+test('Travel & Lodging is added once, and lodging or trips are suggested into the right category', async ({ page }) => {
+    // An existing user who already got the earlier new categories.
+    await openApp(page, { transactions: [], settings: { addedCategoriesV2: true } });
+    expect(await page.evaluate(() => state.categories.filter((c) => c.name === 'Travel & Lodging').length)).toBe(1);
+
+    await page.evaluate(() => openTxModal());
+    const pick = async (title) => { await page.locator('#tx-title').fill(title); return page.locator('#tx-category').inputValue(); };
+    expect(await pick('Lodging after the program')).toBe('cat-travel');
+    expect(await pick('Hotel in Abuja')).toBe('cat-travel');
+    expect(await pick('Business trip to Lagos')).toBe('cat-travel');
+    expect(await pick('Educational trip to Ibadan')).toBe('cat-career');
+    expect(await pick('Bus to work')).toBe('cat-transport');
+});

@@ -99,6 +99,7 @@ const DEFAULT_CATEGORIES = [
     { id: 'cat-shopping', name: 'Shopping & Clothing', type: 'expense', color: '#f97316', icon: 'fa-solid fa-shirt', priority: 'want' },
     { id: 'cat-family', name: 'Family & Dependents', type: 'expense', color: '#14b8a6', icon: 'fa-solid fa-people-roof', priority: 'need' },
     { id: 'cat-giving', name: 'Giving & Donations', type: 'expense', color: '#e11d48', icon: 'fa-solid fa-hand-holding-heart', priority: 'want' },
+    { id: 'cat-travel', name: 'Travel & Lodging', type: 'expense', color: '#0ea5e9', icon: 'fa-solid fa-suitcase-rolling', priority: 'need' },
     { id: 'cat-misc', name: 'Miscellaneous', type: 'expense', color: '#64748b', icon: 'fa-solid fa-circle-nodes', priority: 'want' },
     // Income Categories
     { id: 'cat-salary', name: 'Salary', type: 'income', color: '#10b981', icon: 'fa-solid fa-briefcase', priority: 'need' },
@@ -123,7 +124,7 @@ const CATEGORY_EXAMPLES = {
     'cat-entertainment': 'Cinema, outings, games, Netflix, Showmax, DSTV, concerts, hobbies',
     'cat-utilities': 'Electricity, prepaid meter, water, gas, internet, airtime, data, waste bill',
     'cat-healthcare': 'Hospital, pharmacy, drugs, lab tests, HMO, dentist, glasses',
-    'cat-career': 'Courses, exams, certifications, textbooks, conferences, your school fees',
+    'cat-career': 'Courses, exams, certifications, textbooks, conferences, educational trips, your school fees',
     'cat-debt': 'Loan repayments, credit card, buy now pay later, paying back friends',
     'cat-savings': 'Emergency fund, PiggyVest, Cowrywise, ajo, esusu, target savings',
     'cat-invest': 'Stocks, mutual funds, T-bills, crypto, real estate',
@@ -131,6 +132,7 @@ const CATEGORY_EXAMPLES = {
     'cat-shopping': 'Clothes, shoes, bags, accessories, gadgets, home items',
     'cat-family': 'Money for parents or siblings, children, kids school fees, family events',
     'cat-giving': 'Tithe, offering, charity, donations, contributions, wedding gifts',
+    'cat-travel': 'Hotel, lodging, guest house, Airbnb, flights, interstate bus, trip fares, business trips',
     'cat-misc': 'Bank charges, SMS alerts, anything that fits nowhere else',
     'cat-salary': 'Monthly pay, bonus, overtime, 13th month',
     'cat-allowance': 'Stipend, upkeep, pocket money',
@@ -160,7 +162,8 @@ function suggestCategory(title, type) {
         phrases.forEach(p => p.split(' ').forEach(w => { if (w.length >= 3 && !SUGGEST_SKIP.has(w)) terms.add(w); }));
         terms.forEach(t => {
             // Whole words only; allow a plural "s" on the title's side.
-            const hit = text.includes(` ${t} `) || text.includes(` ${t}s `);
+            const singular = t.endsWith('s') ? t.slice(0, -1) : t;
+            const hit = text.includes(` ${t} `) || text.includes(` ${t}s `) || text.includes(` ${singular} `);
             if (hit && t.length > bestLen) { best = cat; bestLen = t.length; }
         });
     });
@@ -172,7 +175,8 @@ const CATEGORY_ICONS = [
     ['fa-solid fa-utensils', 'Food & dining'], ['fa-solid fa-basket-shopping', 'Groceries'], ['fa-solid fa-mug-hot', 'Drinks & snacks'],
     ['fa-solid fa-house', 'Home & rent'], ['fa-solid fa-bolt', 'Electricity & utilities'], ['fa-solid fa-wifi', 'Airtime & data'],
     ['fa-solid fa-mobile-screen', 'Phone'], ['fa-solid fa-car', 'Car'], ['fa-solid fa-bus', 'Public transport'],
-    ['fa-solid fa-gas-pump', 'Fuel'], ['fa-solid fa-plane', 'Travel'], ['fa-solid fa-heart-pulse', 'Health'],
+    ['fa-solid fa-gas-pump', 'Fuel'], ['fa-solid fa-plane', 'Flights'], ['fa-solid fa-suitcase-rolling', 'Travel'],
+    ['fa-solid fa-hotel', 'Hotel & lodging'], ['fa-solid fa-heart-pulse', 'Health'],
     ['fa-solid fa-spa', 'Personal care'], ['fa-solid fa-scissors', 'Hair & grooming'], ['fa-solid fa-pump-soap', 'Toiletries'],
     ['fa-solid fa-dumbbell', 'Fitness'], ['fa-solid fa-shirt', 'Clothing'], ['fa-solid fa-cart-shopping', 'Shopping'],
     ['fa-solid fa-gamepad', 'Games & fun'], ['fa-solid fa-tv', 'TV & streaming'], ['fa-solid fa-graduation-cap', 'Education'],
@@ -343,6 +347,14 @@ function migrateState() {
         const care = state.categories.find(c => c.type === 'expense' && /personal\s*care/i.test(c.name || ''));
         if (care && care.icon === 'fa-solid fa-cart-shopping') care.icon = 'fa-solid fa-spa';
         state.settings.addedCategoriesV2 = true;
+    }
+    // Travel & Lodging, added later the same day; skipped if the user already
+    // keeps a travel or lodging category of their own.
+    if (!state.settings.addedCategoriesV3) {
+        const hasOwn = state.categories.some(c => c.id === 'cat-travel' ||
+            (c.type === 'expense' && /travel|lodging/i.test(c.name || '')));
+        if (!hasOwn) state.categories.push({ ...CATEGORIES_BY_ID['cat-travel'] });
+        state.settings.addedCategoriesV3 = true;
     }
 
     // Normalise debt records.
