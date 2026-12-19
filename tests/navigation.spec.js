@@ -211,3 +211,35 @@ test('budgets: one compact list with each budget on its row, edited in one sheet
     await expect(page.locator('#cat-type-income')).toBeChecked();
     await expect(page.locator('#cat-limit-group')).toBeHidden();
 });
+
+test('categories: Personal Care and friends exist, and icons are picked from a grid of real icons', async ({ page }) => {
+    // An existing user with a self-made "Personal Care" on the old shopping icon.
+    await openApp(page, {
+        transactions: [], settings: {},
+        categories: [
+            { id: 'cat-food', name: 'Food & Dining', type: 'expense', color: '#f59e0b', icon: 'fa-solid fa-utensils', priority: 'need' },
+            { id: 'cat-mine', name: 'Personal Care', type: 'expense', color: '#8b5cf6', icon: 'fa-solid fa-cart-shopping', priority: 'need' },
+        ],
+    });
+    const cats = await page.evaluate(() => state.categories.map((c) => [c.name, c.icon]));
+    // New categories are added once; the user's own Personal Care is kept (no duplicate) and gets the new icon.
+    expect(cats.filter(([n]) => n === 'Personal Care')).toEqual([['Personal Care', 'fa-solid fa-spa']]);
+    for (const name of ['Shopping & Clothing', 'Family & Dependents', 'Giving & Donations', 'Business & Sales']) {
+        expect(cats.map(([n]) => n)).toContain(name);
+    }
+
+    // A deleted new category stays deleted after a reload.
+    await page.evaluate(() => { state.categories = state.categories.filter((c) => c.id !== 'cat-giving'); saveData(); });
+    await page.reload();
+    expect(await page.evaluate(() => state.categories.some((c) => c.id === 'cat-giving'))).toBe(false);
+
+    // Editing shows the current icon selected in the grid; picking another saves it.
+    await goToTab(page, 'categories');
+    await page.locator('.cat-row[data-cat-id="cat-mine"]').click();
+    const picker = page.locator('#cat-icon');
+    await expect(picker.locator('i.fa-spa')).toBeVisible();
+    await expect(picker.locator('input:checked')).toHaveValue('fa-solid fa-spa');
+    await picker.getByTitle('Hair & grooming').click();
+    await page.locator('#btn-save-cat').click();
+    expect(await page.evaluate(() => state.categories.find((c) => c.id === 'cat-mine').icon)).toBe('fa-solid fa-scissors');
+});
