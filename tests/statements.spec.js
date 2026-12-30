@@ -688,3 +688,16 @@ test('own-account transfers can be recorded as transfers, and dates can be corre
     expect(after.transfers.every(x => /^xfer-/.test(x.id))).toBe(true);
     expect(errors).toEqual([]);
 });
+
+test("a row already recorded as someone else's money is flagged, not counted as yours", async ({ page }) => {
+    await mock(page, 'https://api.anthropic.com/**', categoriser([]));
+    const held = [{ id: 'chidi', name: 'Chidi', entries: [
+        { id: 'he-1', kind: 'in', amount: 50000, date: '2026-09-14', note: '', accountId: 'acc-gtb', preCounted: false },
+    ] }];
+    await openApp(page, { ...RICH_STATE, held }, { connections: KEY });
+    await goToTab(page, 'assistant');
+    await upload(page, 'statement.csv', 'text/csv', GTB_CSV);
+    const share = row(page, 'RENT SHARE');
+    await expect(share).toContainText("Possible duplicate of Chidi's money");
+    await expect(share.locator('[data-f="include"]')).not.toBeChecked();
+});

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { openApp, RICH_STATE } from './helpers.js';
 
-const VIEWS = ['dashboard', 'transactions', 'income', 'debts', 'goals', 'investments', 'networth', 'categories', 'learn', 'settings', 'more'];
+const VIEWS = ['dashboard', 'transactions', 'income', 'debts', 'held', 'goals', 'investments', 'networth', 'categories', 'learn', 'settings', 'more'];
 
 // Runs in the page. Returns the outermost elements whose right edge passes the screen edge,
 // ignoring anything inside a container that deliberately clips or scrolls sideways.

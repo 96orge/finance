@@ -4371,3 +4371,79 @@ body[data-view="dashboard"] .mobile-top-bar { justify-content: space-between; }
     .topbar-link span { display: none; } /* icon only on very narrow phones */
     .topbar-link { padding: 0 0.8rem; }
 }
+
+/* --- Money I'm holding --- */
+.held-card-balance { font-size: var(--text-lg); font-weight: 700; }
+
+.held-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    margin: var(--space-3) 0 0;
+    padding: var(--space-3);
+    border-radius: var(--border-radius-sm);
+    background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+    font-size: 0.9rem;
+}
+.held-warning i { margin-top: 0.2rem; color: var(--color-danger); }
+
+#held-summary:not(:empty) { margin: var(--space-4) 0; }
+
+.held-entry,
+.held-income-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    min-height: 44px;
+    padding: 0.6rem 0;
+    border: 0;
+    border-top: 1px solid var(--border-glass);
+    background: none;
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.held-entry:first-of-type,
+.held-income-row:first-child { border-top: 0; }
+.held-entry-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.held-entry-title { font-size: 0.9rem; font-weight: 600; overflow-wrap: anywhere; }
+.held-entry-meta { font-size: 0.76rem; font-weight: 400; color: var(--text-muted); }
+.held-entry-amount { font-size: var(--text-md); font-weight: 700; white-space: nowrap; }
+.held-edit { margin-left: auto; }
+.held-card .debt-card-actions { flex-wrap: nowrap; gap: var(--space-1); }
+.held-card .debt-card-actions .btn { padding-inline: var(--space-3); white-space: nowrap; }
+
+.held-move-link {
+    min-height: 44px;
+    padding: 0;
+    color: var(--color-accent-ink);
+    font-family: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: left;
+}
+
+.held-how { border: 0; padding: 0; }
+.held-how legend,
+.held-income-label { padding: 0; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+.held-how legend { margin-bottom: var(--space-2); }
+.held-how .checkbox-row { min-height: 40px; margin: 0; font-weight: 400; color: var(--text-primary); }
+.checkbox-row[hidden],
+.field-hint[hidden] { display: none; }
+.checkbox-row input,
+.held-income-row input { flex-shrink: 0; }
+.held-income-row input { width: 18px; height: 18px; accent-color: var(--color-primary); }
+.held-incomes { max-height: 230px; overflow-y: auto; }
+
+.account-split {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin-top: var(--space-3);
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+}
+.account-split strong { color: var(--text-primary); }
+.account-split strong.text-danger { color: var(--color-danger); }

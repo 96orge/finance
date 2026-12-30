@@ -7,6 +7,7 @@ const SECTIONS = {
     transactions: 'Transactions',
     income: 'Income & Recurring',
     debts: 'Debts & Lending',
+    held: "Money I'm Holding",
     goals: 'Goals',
     investments: 'Investments',
     networth: 'Net Worth',
@@ -23,7 +24,7 @@ const STARTING_POINTS = [
 
 for (const [label, state] of STARTING_POINTS) {
     test(`every section opens without script errors or outside requests ${label}`, async ({ page, baseURL }) => {
-        test.slow(); // tours all eleven sections through the real menus
+        test.slow(); // tours all twelve sections through the real menus
         const errors = trackPageErrors(page);
         const external = trackExternalRequests(page, baseURL);
         await openApp(page, state);
@@ -41,6 +42,7 @@ test('each section offers its "add" button even when empty', async ({ page }) =>
     const addButtons = {
         income: ['#btn-add-income-source', '#btn-add-recurring-expense', '#btn-add-quick-add'],
         debts: ['#btn-add-debt'],
+        held: ['#btn-add-held-person'],
         goals: ['#btn-add-goal'],
         investments: ['#btn-add-holding'],
         networth: ['#btn-add-account', '#btn-transfer-funds'],
