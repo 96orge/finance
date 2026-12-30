@@ -110,6 +110,15 @@ export const RICH_STATE = {
         { id: 'debt-2', name: 'Money lent out', counterparty: 'Tunde', kind: 'owedToMe', originalAmount: 15000, createdDate: '2026-08-02', dueDate: '2026-09-10', notes: '', status: 'active', payments: [] },
         { id: 'debt-3', name: 'Old phone repayment', counterparty: 'Ada', kind: 'iOwe', originalAmount: 40000, createdDate: '2026-02-02', dueDate: '', notes: '', status: 'settled', payments: [{ id: 'p-2', amount: 40000, date: '2026-05-02', note: '', txId: null }] },
     ],
+    held: [
+        { id: 'held-1', name: 'Uncle Emmanuel Okonkwo-Adeyemi', entries: [
+            { id: 'he-1', kind: 'in', amount: 150000, date: '2026-09-03', note: 'Bank transfer for the family house repairs in the village', accountId: 'acc-gtb', preCounted: false },
+            { id: 'he-2', kind: 'out', amount: 42500, date: '2026-09-08', note: 'Cement and transport to the site', accountId: 'acc-gtb', preCounted: false },
+        ] },
+        { id: 'held-2', name: 'Ada', entries: [
+            { id: 'he-3', kind: 'out', amount: 3000, date: '2026-09-09', note: '', accountId: 'acc-palm', preCounted: false },
+        ] },
+    ],
     goals: [
         { id: 'goal-1', name: 'AWS Solutions Architect Certification', targetAmount: 150000, targetDate: '2026-12-31', savedAmount: 60000, icon: 'fa-solid fa-graduation-cap', color: '#7c8bff', status: 'active', contributions: [] },
         { id: 'goal-2', name: 'Emergency fund', targetAmount: 100000, targetDate: '', savedAmount: 100000, icon: 'fa-solid fa-umbrella', color: '#10b981', status: 'reached', contributions: [] },

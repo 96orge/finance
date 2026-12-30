@@ -7,6 +7,7 @@ let state = {
     recurringExpenses: [], // Recurring bills (rent, DSTV, data, ...)
     quickAdds: [],      // One-tap transaction templates (transport, data, ...)
     debts: [],          // Money owed / owed to you, paid down incrementally
+    held: [],           // Other people's money kept in your accounts, per person (see "Money I'm holding")
     goals: [],          // Savings goals / sinking funds
     investments: { holdings: [], activity: [] }, // Stock/investment portfolio
     accounts: [],       // Cash accounts (bank / cash / mobile money)
@@ -357,6 +358,13 @@ function migrateState() {
         state.settings.addedCategoriesV3 = true;
     }
 
+    // Normalise other people's money.
+    if (!Array.isArray(state.held)) state.held = [];
+    state.held.forEach(p => {
+        if (!p.name) p.name = 'Someone';
+        if (!Array.isArray(p.entries)) p.entries = [];
+    });
+
     // Normalise debt records.
     state.debts.forEach(d => {
         if (!Array.isArray(d.payments)) d.payments = [];
@@ -606,6 +614,7 @@ const TAB_TITLES = {
     categories: 'Budgets & Categories',
     income: 'Income & Recurring',
     debts: 'Debts & Lending',
+    held: "Money I'm Holding",
     goals: 'Goals',
     investments: 'Investments',
     networth: 'Net Worth',
@@ -655,6 +664,8 @@ function switchToTab(targetTab) {
         renderIncomeView();
     } else if (targetTab === 'debts') {
         renderDebtsView();
+    } else if (targetTab === 'held') {
+        renderHeldView();
     } else if (targetTab === 'goals') {
         renderGoalsView();
     } else if (targetTab === 'investments') {
@@ -1566,7 +1577,7 @@ function updateTxCategoryHint() {
     const hint = document.getElementById('tx-category-hint');
     const cat = state.categories.find(c => c.id === document.getElementById('tx-category').value);
     const examples = categoryExamples(cat);
-    hint.hidden = !examples;
+    hint.hidden = !examples || Boolean(txOwnerPerson());
     hint.innerHTML = examples
         ? `${txCategorySuggested ? '<strong>Suggested from the title.</strong> ' : ''}${escapeHtml(cat.name)} covers: ${escapeHtml(examples)}`
         : '';
@@ -1596,6 +1607,34 @@ const cancelTxModalBtn = document.getElementById('btn-cancel-tx');
 // Id of the transaction currently being edited, or null when adding a new one.
 let editingTxId = null;
 
+// "Whose money?" appears once someone is on the Money I'm holding page. Picking a
+// person saves the entry to their money instead of your income or spending.
+function txOwnerPerson() {
+    const group = document.getElementById('tx-owner-group');
+    return group.hidden ? null : heldPersonById(document.getElementById('tx-owner').value);
+}
+
+function syncTxOwner() {
+    const person = txOwnerPerson();
+    document.getElementById('tx-category-group').hidden = Boolean(person);
+    const hint = document.getElementById('tx-owner-hint');
+    hint.hidden = !person;
+    hint.textContent = person ? `This goes to ${person.name}'s money. It won't count as your income or spending.` : '';
+    updateTxCategoryHint();
+}
+
+function fillTxOwner(tx) {
+    // An entry tied to a debt, goal or investment is always yours.
+    const linked = Boolean(tx) && [...state.debts.flatMap(d => d.payments), ...state.goals.flatMap(g => g.contributions),
+        ...state.investments.activity].some(x => x.txId === tx.id);
+    document.getElementById('tx-owner-group').hidden = state.held.length === 0 || linked;
+    document.getElementById('tx-owner').innerHTML = '<option value="">Mine</option>' +
+        state.held.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+    syncTxOwner();
+}
+
+document.getElementById('tx-owner').addEventListener('change', syncTxOwner);
+
 function openTxModal(tx = null) {
     editingTxId = tx ? tx.id : null;
     document.getElementById('modal-transaction-title').textContent = tx ? 'Edit Transaction' : 'Add Transaction';
@@ -1621,7 +1660,7 @@ function openTxModal(tx = null) {
 
     txCategoryTouched = false;
     txCategorySuggested = false;
-    updateTxCategoryHint();
+    fillTxOwner(tx);
 
     // Editing is where a transaction is deleted (tap a row in the list to edit it).
     document.getElementById('btn-delete-tx').hidden = !tx;
@@ -1661,6 +1700,20 @@ document.getElementById('transaction-form').addEventListener('submit', (e) => {
     }
 
     const wasEditing = Boolean(editingTxId);
+
+    const owner = txOwnerPerson();
+    if (owner) {
+        if (editingTxId) state.transactions = state.transactions.filter(t => t.id !== editingTxId);
+        else touchStreak();
+        owner.entries.push({
+            id: makeId('he'), kind: type === 'income' ? 'in' : 'out', amount: heldRound(amount), date,
+            note: notes ? `${title} — ${notes}` : title, accountId, preCounted: false
+        });
+        closeTxModal();
+        refreshAfterHeldChange();
+        showToast(`${owner.name}: ${heldBalanceText(heldBalance(owner))}`, 'success');
+        return;
+    }
 
     if (editingTxId) {
         const existing = state.transactions.find(t => t.id === editingTxId);
@@ -1841,7 +1894,7 @@ document.getElementById('import-file-input').addEventListener('change', (e) => {
 document.getElementById('btn-reset-data').addEventListener('click', async () => {
     const ok = await confirmDialog({
         title: "Clear all data?",
-        message: "This permanently deletes ALL your data — transactions, categories, budgets, accounts, transfers, income sources, bills, quick-adds, debts, goals, investments and reviews. This cannot be undone.",
+        message: "This permanently deletes ALL your data — transactions, categories, budgets, accounts, transfers, income sources, bills, quick-adds, debts, money held for others, goals, investments and reviews. This cannot be undone.",
         confirmLabel: "Clear All Data"
     });
     if (ok) {
@@ -1854,6 +1907,7 @@ document.getElementById('btn-reset-data').addEventListener('click', async () => 
             recurringExpenses: [],
             quickAdds: [],
             debts: [],
+            held: [],
             goals: [],
             investments: { holdings: [], activity: [] },
             accounts: [],
@@ -2138,7 +2192,9 @@ function accountBalance(acc) {
         if (t.fromAccountId === acc.id) return sum - t.amount;
         if (t.toAccountId === acc.id) return sum + t.amount;
         return sum;
-    }, txBalance);
+    }, txBalance) + state.held.reduce((sum, p) =>
+        // Other people's money is in the account too, so the balance matches the bank.
+        sum + p.entries.reduce((s, e) => s + (e.accountId === acc.id && !e.preCounted ? heldSigned(e) : 0), 0), 0);
 }
 
 function fillAccountSelect(select, selectedId) {
@@ -2170,7 +2226,8 @@ function netWorthBreakdown() {
         .reduce((s, d) => s + debtRemaining(d), 0);
     const iOwe = state.debts.filter(d => d.kind === 'iOwe' && d.status === 'active')
         .reduce((s, d) => s + debtRemaining(d), 0);
-    return { cash, invest, savings, owedToMe, iOwe, total: cash + invest + savings + owedToMe - iOwe };
+    const held = heldInCash(); // part of `cash`, but not yours
+    return { cash, held, invest, savings, owedToMe, iOwe, total: cash - held + invest + savings + owedToMe - iOwe };
 }
 
 function netWorth() {
@@ -2990,6 +3047,7 @@ function debtCard(d) {
             <summary>Payment history (${d.payments.length})</summary>
             <ul>${history}</ul>
         </details>
+        ${d.kind === 'iOwe' ? `<button type="button" class="btn-text held-move-link" onclick="openHeldMoveModal('${d.id}')">Their money, not a debt? Move to Money I'm Holding</button>` : ''}
         <div class="debt-card-actions">
             ${settled ? `<button class="btn btn-outline btn-sm" onclick="reopenDebt('${d.id}')">Reopen</button>`
                        : `<button class="btn btn-outline btn-sm" onclick="openDebtPaymentModal('${d.id}')"><i class="fa-solid fa-coins"></i> Record Payment</button>`}
@@ -3182,6 +3240,472 @@ document.getElementById('debt-payment-form').addEventListener('submit', (e) => {
     updateDashboard();
     if (document.getElementById('view-transactions').classList.contains('active')) renderTransactionsList();
     showToast(settledNow ? `${d.name} is fully settled!` : `Payment of ${formatNaira(amount)} recorded`, 'success');
+});
+
+
+// --- Money I'm holding: other people's money kept in your own accounts ---
+// Each person has a list of entries. Like transfers, these live outside
+// state.transactions, so they never count as your income, spending or budgets.
+//   entry = { id, kind: 'in' | 'out', amount, date, note, accountId, preCounted }
+// An entry with an account moves that account's balance, so it still matches the
+// bank. `preCounted` marks money the balance already included (e.g. it was part of
+// the opening balance): it counts as the person's, without moving the balance.
+function heldSigned(e) {
+    return e.kind === 'in' ? e.amount : -e.amount;
+}
+
+function heldRound(n) {
+    return Math.round(n * 100) / 100 || 0;
+}
+
+function heldPersonById(id) {
+    return state.held.find(p => p.id === id) || null;
+}
+
+// What is left of a person's money. Below zero means you spent more than they sent.
+function heldBalance(person) {
+    return heldRound(person.entries.reduce((s, e) => s + heldSigned(e), 0));
+}
+
+// How much of an account's balance is other people's money.
+function heldInAccount(accId) {
+    return heldRound(state.held.reduce((sum, p) =>
+        sum + p.entries.reduce((s, e) => s + (e.accountId === accId ? heldSigned(e) : 0), 0), 0));
+}
+
+function heldLiveAccountIds() {
+    return new Set(state.accounts.filter(a => !a.archived).map(a => a.id));
+}
+
+// Other people's share of all the cash in your accounts (taken off your net worth).
+function heldInCash() {
+    const live = heldLiveAccountIds();
+    return heldRound([...live].reduce((s, id) => s + heldInAccount(id), 0));
+}
+
+// How far you have dipped into other people's money: what you should be holding,
+// minus the cash you have. One person owing you doesn't cover another's money.
+function heldShortfall() {
+    const live = heldLiveAccountIds();
+    const due = state.held.reduce((sum, p) => sum + Math.max(0,
+        p.entries.reduce((s, e) => s + (live.has(e.accountId) ? heldSigned(e) : 0), 0)), 0);
+    if (due <= 0) return 0;
+    const cash = state.accounts.filter(a => !a.archived).reduce((s, a) => s + accountBalance(a), 0);
+    return Math.max(0, heldRound(due - cash));
+}
+
+function heldBalanceText(balance) {
+    if (balance < 0) return `Owes you ${formatNaira(-balance)}`;
+    return `${formatNaira(balance)} left`;
+}
+
+function heldEntryLabel(person, e) {
+    return e.note || (e.kind === 'in' ? `Received from ${person.name}` : `Spent for ${person.name}`);
+}
+
+function renderHeldView() {
+    const summary = document.getElementById('held-summary');
+    const list = document.getElementById('held-list');
+    if (!summary || !list) return;
+
+    if (state.held.length === 0) {
+        summary.innerHTML = '';
+        list.innerHTML = placeholder('fa-vault', 'Nobody added yet. Add a person, then record what they send you and what you spend for them.');
+        return;
+    }
+
+    const total = heldRound(state.held.reduce((s, p) => s + Math.max(0, heldBalance(p)), 0));
+    const short = heldShortfall();
+    summary.innerHTML = `
+        <div class="nw-total">
+            <span class="nw-total-label">You're holding for others</span>
+            <span class="nw-total-value">${formatNaira(total)}</span>
+        </div>
+        ${short > 0 ? `<p class="held-warning" role="status"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+            <span>You've used <strong>${formatNaira(short)}</strong> of other people's money. Your accounts have less than you should be holding.</span></p>` : ''}`;
+
+    // Keep a history the user opened open when the list is redrawn.
+    const open = new Set([...list.querySelectorAll('details[open]')].map(d => d.closest('.held-card').dataset.personId));
+    list.innerHTML = state.held.map(p => heldCardHtml(p, open.has(p.id))).join('');
+    if (typeof labelIconButtons === 'function') labelIconButtons(list);
+}
+
+function heldCardHtml(p, historyOpen) {
+    const balance = heldBalance(p);
+    const sum = (kind) => p.entries.filter(e => e.kind === kind).reduce((s, e) => s + e.amount, 0);
+    const rows = p.entries.slice().sort((a, b) => b.date.localeCompare(a.date)).map(e => {
+        const acc = e.accountId ? accountById(e.accountId) : null;
+        const label = heldEntryLabel(p, e);
+        return `
+            <button type="button" class="held-entry" data-entry-id="${escapeHtml(e.id)}"
+                aria-label="${escapeHtml(label)}, ${e.kind === 'in' ? 'received' : 'spent'} ${formatNaira(e.amount)}, ${shortDate(e.date)}. Edit">
+                <span class="held-entry-main">
+                    <span class="held-entry-title">${escapeHtml(label)}</span>
+                    <span class="held-entry-meta">${shortDate(e.date)}${acc ? ` · ${escapeHtml(acc.name)}` : ''}</span>
+                </span>
+                <span class="held-entry-amount ${e.kind === 'in' ? 'tx-in' : ''}">${e.kind === 'in' ? '+' : '−'}${formatNaira(e.amount)}</span>
+            </button>`;
+    }).join('');
+    return `
+        <div class="held-card debt-card glass-card" data-person-id="${escapeHtml(p.id)}">
+            <div class="debt-card-head">
+                <div><span class="debt-card-name">${escapeHtml(p.name)}</span></div>
+                <span class="held-card-balance ${balance < 0 ? 'text-danger' : ''}">${heldBalanceText(balance)}</span>
+            </div>
+            <div class="debt-card-sub">Received ${formatNaira(sum('in'))} &bull; Spent ${formatNaira(sum('out'))}</div>
+            <details class="debt-history"${historyOpen ? ' open' : ''}>
+                <summary>History (${p.entries.length})</summary>
+                ${rows || '<p class="subtle">Nothing recorded yet.</p>'}
+            </details>
+            <div class="debt-card-actions">
+                <button type="button" class="btn btn-outline btn-sm" data-held-action="out"><i class="fa-solid fa-minus" aria-hidden="true"></i> Spent</button>
+                <button type="button" class="btn btn-text btn-sm" data-held-action="in"><i class="fa-solid fa-plus" aria-hidden="true"></i> Received</button>
+                <button type="button" class="btn-action btn-action-edit held-edit" data-held-action="rename" title="Rename"><i class="fa-solid fa-pen"></i></button>
+                <button type="button" class="btn-action btn-action-delete" data-held-action="delete" title="Delete"><i class="fa-solid fa-trash-can"></i></button>
+            </div>
+        </div>`;
+}
+
+function refreshAfterHeldChange() {
+    saveData();
+    renderHeldView();
+    updateDashboard();
+    if (document.getElementById('view-transactions').classList.contains('active')) renderTransactionsList();
+    if (document.getElementById('view-networth').classList.contains('active')) renderNetWorthView();
+    if (document.getElementById('view-debts').classList.contains('active')) renderDebtsView();
+}
+
+document.getElementById('held-list').addEventListener('click', (e) => {
+    const card = e.target.closest('.held-card');
+    if (!card) return;
+    const person = heldPersonById(card.dataset.personId);
+    if (!person) return;
+    const row = e.target.closest('.held-entry');
+    if (row) {
+        const entry = person.entries.find(x => x.id === row.dataset.entryId);
+        if (entry) openHeldEntryModal(person, entry.kind, entry);
+        return;
+    }
+    const btn = e.target.closest('[data-held-action]');
+    if (!btn) return;
+    const action = btn.dataset.heldAction;
+    if (action === 'rename') openHeldPersonModal(person);
+    else if (action === 'delete') deleteHeldPerson(person);
+    else openHeldEntryModal(person, action);
+});
+
+async function deleteHeldPerson(person) {
+    const moves = person.entries.some(e => e.accountId && !e.preCounted);
+    if (!await confirmDialog({
+        title: `Delete ${person.name}?`,
+        message: person.entries.length
+            ? `This deletes ${person.name}'s ${person.entries.length} record(s).${moves ? ' Your account balances will change, because this money will no longer be counted in them.' : ''}`
+            : `This removes ${person.name} from the list.`,
+        confirmLabel: 'Delete'
+    })) return;
+    state.held = state.held.filter(p => p.id !== person.id);
+    refreshAfterHeldChange();
+    showToast(`${person.name} removed`, 'success');
+}
+
+// Add or rename a person.
+const heldPersonModal = document.getElementById('held-person-modal');
+let editingHeldPersonId = null;
+
+function openHeldPersonModal(person = null) {
+    editingHeldPersonId = person ? person.id : null;
+    document.getElementById('held-person-modal-title').textContent = person ? 'Rename Person' : 'Add Person';
+    document.getElementById('held-person-name').value = person ? person.name : '';
+    heldPersonModal.classList.add('active');
+}
+
+document.getElementById('btn-add-held-person').addEventListener('click', () => openHeldPersonModal());
+
+function heldPersonByName(name) {
+    const key = name.trim().toLowerCase();
+    return state.held.find(p => p.name.trim().toLowerCase() === key) || null;
+}
+
+document.getElementById('held-person-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('held-person-name').value.trim();
+    if (!name) { showToast('Enter a name', 'danger'); return; }
+    const same = heldPersonByName(name);
+    if (same && same.id !== editingHeldPersonId) {
+        showToast(`${same.name} is already on the list`, 'danger');
+        return;
+    }
+    const person = heldPersonById(editingHeldPersonId);
+    if (person) person.name = name;
+    else state.held.push({ id: makeId('held'), name, entries: [] });
+    heldPersonModal.classList.remove('active');
+    refreshAfterHeldChange();
+    showToast(person ? 'Name updated' : `${name} added`, 'success');
+});
+
+// Record money received from, or spent for, a person.
+const heldEntryModal = document.getElementById('held-entry-modal');
+let heldEntryContext = null; // { personId, kind, entryId }
+
+function syncHeldCountedRow() {
+    const row = document.getElementById('held-counted-row');
+    row.hidden = !(heldEntryContext && heldEntryContext.kind === 'in' && document.getElementById('held-account').value);
+}
+
+function openHeldEntryModal(person, kind, entry = null) {
+    heldEntryContext = { personId: person.id, kind, entryId: entry ? entry.id : null };
+    const form = document.getElementById('held-entry-form');
+    exitMoneyReview(form);
+    document.getElementById('held-entry-title').textContent =
+        kind === 'in' ? `Received from ${person.name}` : `Spent for ${person.name}`;
+    document.getElementById('held-amount').value = entry ? entry.amount : '';
+    document.getElementById('held-date').value = entry ? entry.date : todayISO();
+    const note = document.getElementById('held-note');
+    note.value = entry ? (entry.note || '') : '';
+    note.placeholder = kind === 'in' ? 'e.g. Bank transfer' : 'e.g. Drugs, fuel, cash given back';
+    // Spending comes out of the account holding most of this person's money.
+    let accountId;
+    if (entry) {
+        accountId = entry.accountId || '';
+    } else if (kind === 'out') {
+        const live = heldLiveAccountIds();
+        const byAcc = {};
+        person.entries.forEach(e => { if (live.has(e.accountId)) byAcc[e.accountId] = (byAcc[e.accountId] || 0) + heldSigned(e); });
+        const best = Object.entries(byAcc).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])[0];
+        if (best) accountId = best[0];
+    }
+    fillAccountSelect(document.getElementById('held-account'), accountId);
+    syncAccountFieldVisibility();
+    document.getElementById('held-counted').checked = Boolean(entry && entry.preCounted);
+    syncHeldCountedRow();
+    document.getElementById('btn-delete-held-entry').hidden = !entry;
+    heldEntryModal.classList.add('active');
+}
+
+document.getElementById('held-account').addEventListener('change', syncHeldCountedRow);
+
+document.getElementById('held-entry-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const { personId, kind, entryId } = heldEntryContext || {};
+    const person = heldPersonById(personId);
+    if (!person) return;
+    const amount = heldRound(parseFloat(document.getElementById('held-amount').value));
+    const date = document.getElementById('held-date').value;
+    const note = document.getElementById('held-note').value.trim();
+    const accountId = document.getElementById('held-account').value || null;
+    if (!(amount > 0) || !date) {
+        showToast('Enter a valid amount and date', 'danger');
+        return;
+    }
+    const existing = entryId ? person.entries.find(x => x.id === entryId) : null;
+    // The tick box is only shown for money received; an old "spent" record keeps its flag.
+    const preCounted = Boolean(accountId) &&
+        (kind === 'in' ? document.getElementById('held-counted').checked : Boolean(existing && existing.preCounted));
+    const after = heldRound(heldBalance(person) - (existing ? heldSigned(existing) : 0) + (kind === 'in' ? amount : -amount));
+
+    if (!form.classList.contains('reviewing')) {
+        const acc = accountId ? accountById(accountId) : null;
+        enterMoneyReview(form, [
+            { label: kind === 'in' ? 'From' : 'For', value: person.name },
+            { label: 'Amount', value: formatNaira(amount), emphasis: true },
+            { label: 'Date', value: shortDate(date) },
+            ...(acc ? [{ label: 'Account', value: acc.name }] : []),
+            { label: `${person.name}'s money after this`, value: heldBalanceText(after) },
+        ]);
+        return;
+    }
+    exitMoneyReview(form);
+
+    if (existing) Object.assign(existing, { amount, date, note, accountId, preCounted });
+    else {
+        person.entries.push({ id: makeId('he'), kind, amount, date, note, accountId, preCounted });
+        touchStreak();
+    }
+    heldEntryModal.classList.remove('active');
+    refreshAfterHeldChange();
+    showToast(`${person.name}: ${heldBalanceText(after)}`, 'success');
+});
+
+document.getElementById('btn-delete-held-entry').addEventListener('click', async () => {
+    const { personId, entryId } = heldEntryContext || {};
+    const person = heldPersonById(personId);
+    if (!person || !entryId) return;
+    if (!await confirmDialog({ message: 'Delete this record?' })) return;
+    person.entries = person.entries.filter(x => x.id !== entryId);
+    heldEntryModal.classList.remove('active');
+    refreshAfterHeldChange();
+    showToast('Record deleted', 'success');
+});
+
+// --- Move a debt to "Money I'm holding" ---
+// For money that was recorded as "I owe" because it came into your account. Repayments
+// that were logged as your spending become money spent for that person instead.
+const heldMoveModal = document.getElementById('held-move-modal');
+let movingDebtId = null;
+
+function heldMoveIncomes(debt) {
+    const linked = new Set(state.debts.flatMap(d => d.payments.map(p => p.txId)).filter(Boolean));
+    const dayGap = (t) => Math.abs(new Date(t.date) - new Date(debt.createdDate)) / 86400000;
+    return state.transactions
+        .filter(t => t.type === 'income' && !linked.has(t.id) && t.amount <= debt.originalAmount + 0.005)
+        .sort((a, b) => (Math.abs(a.amount - debt.originalAmount) > 0.005) - (Math.abs(b.amount - debt.originalAmount) > 0.005)
+            || dayGap(a) - dayGap(b))
+        .slice(0, 40);
+}
+
+// Work out the new records without changing anything.
+// how: 'debt' (only the debt was recorded), 'income' (it was also logged as income),
+//      'counted' (the account balance already includes it).
+function planHeldMove(debt, { how, accountId = null, incomeIds = [] }) {
+    const entries = [];
+    const removeTxIds = [];
+    const add = (kind, amount, date, note, acc, preCounted) => {
+        if (amount > 0.005) entries.push({ id: makeId('he'), kind, amount: heldRound(amount), date, note, accountId: acc || null, preCounted: Boolean(acc && preCounted) });
+    };
+    let homeAccount = accountId;
+    let incomeTotal = 0;
+    let spendingTotal = 0;
+
+    if (how === 'income') {
+        const txs = incomeIds.map(id => state.transactions.find(t => t.id === id)).filter(Boolean);
+        homeAccount = (txs.find(t => t.accountId) || {}).accountId || null;
+        txs.forEach(t => {
+            add('in', t.amount, t.date, t.title, t.accountId || homeAccount, !t.accountId);
+            incomeTotal += t.amount;
+            removeTxIds.push(t.id);
+        });
+        add('in', debt.originalAmount - incomeTotal, debt.createdDate, debt.name, homeAccount, true);
+    } else {
+        add('in', debt.originalAmount, debt.createdDate, debt.name, homeAccount, how === 'counted');
+    }
+
+    debt.payments.forEach(p => {
+        const tx = p.txId ? state.transactions.find(t => t.id === p.txId) : null;
+        if (tx) {
+            // Same amount and account as the expense it replaces, so the balance doesn't move.
+            add('out', tx.amount, tx.date, p.note || tx.title, tx.accountId || homeAccount, !tx.accountId);
+            spendingTotal += tx.amount;
+            removeTxIds.push(tx.id);
+        } else {
+            add('out', p.amount, p.date, p.note || `For ${debt.counterparty || debt.name}`, homeAccount, how !== 'debt');
+        }
+    });
+    return { entries, removeTxIds, incomeTotal: heldRound(incomeTotal), spendingTotal: heldRound(spendingTotal) };
+}
+
+function heldMoveChoice() {
+    const how = document.querySelector('input[name="held-move-how"]:checked').value;
+    return {
+        how,
+        accountId: how === 'income' ? null : (document.getElementById('held-move-account').value || null),
+        incomeIds: how === 'income'
+            ? [...document.querySelectorAll('#held-move-incomes input:checked')].map(i => i.value) : []
+    };
+}
+
+function syncHeldMoveFields() {
+    const { how } = heldMoveChoice();
+    const hasAccounts = state.accounts.some(a => !a.archived);
+    document.getElementById('held-move-income-group').hidden = how !== 'income';
+    document.getElementById('held-move-account-group').hidden = how === 'income' || !hasAccounts;
+}
+
+function openHeldMoveModal(debtId) {
+    const d = state.debts.find(x => x.id === debtId);
+    if (!d) return;
+    movingDebtId = debtId;
+    exitMoneyReview(document.getElementById('held-move-form'));
+    document.getElementById('held-move-name').value = d.counterparty || d.name;
+
+    const incomes = heldMoveIncomes(d);
+    const match = incomes.find(t => Math.abs(t.amount - d.originalAmount) <= 0.005 &&
+        Math.abs(new Date(t.date) - new Date(d.createdDate)) <= 7 * 86400000);
+    document.getElementById('held-move-incomes').innerHTML = incomes.map(t => `
+        <label class="held-income-row">
+            <input type="checkbox" value="${escapeHtml(t.id)}"${match && match.id === t.id ? ' checked' : ''}>
+            <span class="held-entry-main">
+                <span class="held-entry-title">${escapeHtml(t.title)}</span>
+                <span class="held-entry-meta">${shortDate(t.date)}</span>
+            </span>
+            <span class="held-entry-amount">${formatNaira(t.amount)}</span>
+        </label>`).join('');
+
+    const hasAccounts = state.accounts.some(a => !a.archived);
+    document.getElementById('held-how-income-row').hidden = incomes.length === 0;
+    document.getElementById('held-how-counted-row').hidden = !hasAccounts;
+    document.getElementById(match ? 'held-how-income' : 'held-how-debt').checked = true;
+    fillAccountSelect(document.getElementById('held-move-account'), state.settings.primaryAccountId || '');
+    syncHeldMoveFields();
+    heldMoveModal.classList.add('active');
+}
+window.openHeldMoveModal = openHeldMoveModal;
+
+document.querySelectorAll('input[name="held-move-how"]').forEach(r => r.addEventListener('change', syncHeldMoveFields));
+
+document.getElementById('held-move-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const d = state.debts.find(x => x.id === movingDebtId);
+    if (!d) return;
+    const name = document.getElementById('held-move-name').value.trim();
+    if (!name) { showToast('Enter whose money it is', 'danger'); return; }
+    const choice = heldMoveChoice();
+    if (choice.how === 'income' && choice.incomeIds.length === 0) {
+        showToast('Tick the income entry that was their money', 'danger');
+        return;
+    }
+    if (choice.how === 'counted' && !choice.accountId) {
+        showToast('Choose the account that has the money', 'danger');
+        return;
+    }
+    const plan = planHeldMove(d, choice);
+    if (plan.incomeTotal > d.originalAmount + 0.005) {
+        showToast(`Those entries add up to ${formatNaira(plan.incomeTotal)}, more than the ${formatNaira(d.originalAmount)} on this debt`, 'danger');
+        return;
+    }
+
+    if (!form.classList.contains('reviewing')) {
+        const sum = (kind) => plan.entries.filter(x => x.kind === kind).reduce((s, x) => s + x.amount, 0);
+        // How each account's balance will move: new records in, replaced transactions out.
+        const change = {};
+        const bump = (id, n) => { if (id) change[id] = (change[id] || 0) + n; };
+        plan.entries.forEach(x => { if (!x.preCounted) bump(x.accountId, heldSigned(x)); });
+        plan.removeTxIds.forEach(id => {
+            const t = state.transactions.find(x => x.id === id);
+            bump(t.accountId, t.type === 'income' ? -t.amount : t.amount);
+        });
+        const moved = Object.entries(change).filter(([id, n]) => Math.abs(n) > 0.005 && accountById(id));
+        enterMoneyReview(form, [
+            { label: 'Whose money', value: name },
+            { label: 'Received', value: formatNaira(sum('in')) },
+            { label: 'Spent for them', value: formatNaira(sum('out')) },
+            { label: 'Left', value: heldBalanceText(heldRound(sum('in') - sum('out'))), emphasis: true },
+            ...(plan.incomeTotal > 0 ? [{ label: 'Taken out of your income', value: formatNaira(plan.incomeTotal) }] : []),
+            ...(plan.spendingTotal > 0 ? [{ label: 'Taken out of your spending', value: formatNaira(plan.spendingTotal) }] : []),
+            ...moved.map(([id, n]) => {
+                const acc = accountById(id);
+                return { label: `${acc.name} balance`, value: `${formatNaira(accountBalance(acc))} → ${formatNaira(accountBalance(acc) + n)}` };
+            }),
+        ]);
+        return;
+    }
+    exitMoneyReview(form);
+
+    let person = heldPersonByName(name);
+    if (!person) {
+        person = { id: makeId('held'), name, entries: [] };
+        state.held.push(person);
+    }
+    person.entries.push(...plan.entries);
+    const gone = new Set(plan.removeTxIds);
+    state.transactions = state.transactions.filter(t => !gone.has(t.id));
+    state.debts = state.debts.filter(x => x.id !== d.id);
+    heldMoveModal.classList.remove('active');
+    movingDebtId = null;
+    refreshAfterHeldChange();
+    switchToTab('held');
+    showToast(`Moved. ${person.name}: ${heldBalanceText(heldBalance(person))}`, 'success');
 });
 
 // ============================================================================
@@ -4043,6 +4567,7 @@ function renderNetWorthBreakdown() {
         ${history.length >= 2 ? sparklineSVG(history) : ''}
         <div class="nw-lines">
             ${line('Cash accounts', b.cash)}
+            ${b.held ? line(b.held > 0 ? 'Held for others' : 'Spent for others, owed back', -b.held) : ''}
             ${line('Investments', b.invest)}
             ${line('Savings goals', b.savings)}
             ${line('Owed to you', b.owedToMe)}
@@ -4065,6 +4590,7 @@ function renderAccountsList() {
     state.accounts.slice().sort((a, b) => (a.archived === b.archived ? 0 : a.archived ? 1 : -1)).forEach(acc => {
         const bal = accountBalance(acc);
         const primary = state.settings.primaryAccountId === acc.id;
+        const held = heldInAccount(acc.id);
         const card = document.createElement('div');
         card.className = 'account-card glass-card' + (acc.archived ? ' is-complete' : '');
         card.innerHTML = `
@@ -4076,6 +4602,10 @@ function renderAccountsList() {
                 </div>
                 <span class="account-balance ${bal < 0 ? 'text-danger' : ''}">${formatNaira(bal)}</span>
             </div>
+            ${held > 0 ? `<div class="account-split">
+                <span>Yours <strong class="${bal < held ? 'text-danger' : ''}">${bal < held ? '−' : ''}${formatNaira(Math.abs(bal - held))}</strong></span>
+                <span>Held for others <strong>${formatNaira(held)}</strong></span>
+            </div>` : ''}
             <div class="account-actions">
                 ${primary || acc.archived ? '' : `<button class="btn btn-outline btn-sm" onclick="setPrimaryAccount('${acc.id}')">Set primary</button>`}
                 <button class="btn btn-outline btn-sm" onclick="openAccountModal('${acc.id}')"><i class="fa-solid fa-pen"></i> Edit</button>
@@ -4094,10 +4624,12 @@ window.setPrimaryAccount = function(id) {
 };
 
 window.deleteAccount = async function(id) {
-    const linked = state.transactions.filter(t => t.accountId === id).length;
+    const heldHere = state.held.flatMap(p => p.entries).filter(e => e.accountId === id);
+    const linked = state.transactions.filter(t => t.accountId === id).length + heldHere.length;
     if (linked > 0) {
         if (!await confirmDialog({ message: `${linked} transaction(s) are assigned to this account. Deleting it leaves them unassigned (amounts untouched). Continue?` })) return;
         state.transactions.forEach(t => { if (t.accountId === id) t.accountId = null; });
+        heldHere.forEach(e => { e.accountId = null; e.preCounted = false; });
     } else if (!await confirmDialog({ message: 'Delete this account?' })) {
         return;
     }
@@ -4613,6 +5145,8 @@ function computeAttentionItems() {
         // Reminder notifications wait while Steady is in front, relying on this banner.
         if (d.kind === 'iOwe' && dn < 0) items.push({ icon: 'fa-hand-holding-dollar', text: `You owe "${d.name}" — ${-dn}d overdue`, tab: 'debts' });
     });
+    const short = heldShortfall();
+    if (short > 0) items.push({ icon: 'fa-vault', text: `You've used ${formatNaira(short)} of other people's money`, tab: 'held' });
     const now = new Date();
     if (now.getDate() > 5) {
         const pk = monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1));

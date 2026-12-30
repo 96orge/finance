@@ -513,7 +513,7 @@
 
         safe(() => {
             const nw = netWorthBreakdown();
-            lines.push(`\nNET WORTH ${money(nw.total)} = cash ${money(nw.cash)} + investments ${money(nw.invest)} + savings goals ${money(nw.savings)} + owed to me ${money(nw.owedToMe)} - debts ${money(nw.iOwe)}`);
+            lines.push(`\nNET WORTH ${money(nw.total)} = cash ${money(nw.cash)} + investments ${money(nw.invest)} + savings goals ${money(nw.savings)} + owed to me ${money(nw.owedToMe)}${nw.held ? ` - other people's money in my accounts ${money(nw.held)}` : ''} - debts ${money(nw.iOwe)}`);
         });
 
         safe(() => {
@@ -568,6 +568,15 @@
             if (!active.length) return;
             lines.push('\nDEBTS & LOANS (active):');
             active.forEach(d => lines.push(`- ${d.kind === 'iOwe' ? 'I owe' : 'Owed to me by'} ${d.counterparty || '?'} (${d.name}): ${money(debtRemaining(d))} left of ${money(d.originalAmount)}${d.dueDate ? `, due ${d.dueDate}` : ''}`));
+        });
+
+        safe(() => {
+            if (!state.held.length) return;
+            lines.push("\nOTHER PEOPLE'S MONEY I HOLD (included in the cash accounts above, but not mine to spend):");
+            state.held.forEach(p => {
+                const b = heldBalance(p);
+                lines.push(`- ${p.name}: ${b < 0 ? `owes me ${money(-b)}, I spent more than they sent` : `${money(b)} left`}`);
+            });
         });
 
         safe(() => {

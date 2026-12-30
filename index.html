@@ -81,6 +81,10 @@
                     <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>
                     <span>Debts &amp; Lending</span>
                 </button>
+                <button class="nav-btn" data-tab="held">
+                    <i class="fa-solid fa-vault" aria-hidden="true"></i>
+                    <span>Money I'm Holding</span>
+                </button>
                 <button class="nav-btn" data-tab="goals">
                     <i class="fa-solid fa-bullseye" aria-hidden="true"></i>
                     <span>Goals</span>
@@ -473,6 +477,21 @@
                     </div>
                 </div>
 
+                <!-- VIEW: MONEY I'M HOLDING -->
+                <div id="view-held" class="app-view">
+                    <div class="glass-card">
+                        <div class="widget-header">
+                            <h2>Money I'm Holding</h2>
+                            <button class="btn btn-primary btn-sm" id="btn-add-held-person">
+                                <i class="fa-solid fa-plus"></i> Add Person
+                            </button>
+                        </div>
+                        <p class="section-desc">Other people's money in your accounts. It never counts as your income, spending or budgets.</p>
+                        <div id="held-summary"></div>
+                        <div class="debts-list" id="held-list"></div>
+                    </div>
+                </div>
+
                 <!-- VIEW: GOALS -->
                 <div id="view-goals" class="app-view">
                     <div class="glass-card">
@@ -509,7 +528,7 @@
                 <div id="view-networth" class="app-view">
                     <div class="glass-card">
                         <div class="widget-header"><h2>Net Worth</h2></div>
-                        <p class="section-desc">Everything you own minus what you owe: cash accounts + investments + savings goals + money owed to you, minus your debts.</p>
+                        <p class="section-desc">Everything you own minus what you owe: cash accounts + investments + savings goals + money owed to you, minus your debts and any money you hold for others.</p>
                         <div id="networth-breakdown"></div>
                     </div>
                     <div class="glass-card margin-top">
@@ -605,7 +624,7 @@
                             <h2>Ask about your money</h2>
                             <button type="button" class="btn btn-text" id="ask-clear" hidden>New chat</button>
                         </div>
-                        <p class="section-desc">Claude sees a summary of your accounts, spending, budgets, debts, goals and investments, so it answers with your real numbers.</p>
+                        <p class="section-desc">Claude sees a summary of your accounts, spending, budgets, debts, money you hold for others (with their names), goals and investments, so it answers with your real numbers.</p>
                         <div class="ask-suggestions" id="ask-suggestions">
                             <button type="button" class="chip-btn">Where is my money going this month?</button>
                             <button type="button" class="chip-btn">How can I save &#8358;50k more next month?</button>
@@ -641,6 +660,11 @@
                             <button class="more-menu-btn" data-tab="debts">
                                 <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>
                                 <span>Debts &amp; Lending</span>
+                                <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                            </button>
+                            <button class="more-menu-btn" data-tab="held">
+                                <i class="fa-solid fa-vault" aria-hidden="true"></i>
+                                <span>Money I'm Holding</span>
                                 <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
                             </button>
                             <button class="more-menu-btn" data-tab="goals">
@@ -951,7 +975,7 @@
                             <input type="number" id="tx-amount" placeholder="0.00" min="0.01" step="0.01" required>
                         </div>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group" id="tx-category-group">
                         <label for="tx-category">Category</label>
                         <select id="tx-category" required>
                             <!-- Dynamically populated categories -->
@@ -959,6 +983,12 @@
                     </div>
                 </div>
                 <p class="field-hint" id="tx-category-hint" aria-live="polite" hidden></p>
+
+                <div class="form-group" id="tx-owner-group" hidden>
+                    <label for="tx-owner">Whose money?</label>
+                    <select id="tx-owner"></select>
+                </div>
+                <p class="field-hint" id="tx-owner-hint" aria-live="polite" hidden></p>
 
                 <div class="form-group" data-account-field hidden>
                     <label for="tx-account">Account</label>
@@ -1322,6 +1352,104 @@
                 <div class="modal-actions">
                     <button type="button" class="btn btn-text" onclick="document.getElementById('debt-payment-modal').classList.remove('active')">Cancel</button>
                     <button type="submit" class="btn btn-primary" data-confirm-label="Record Payment">Review Payment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: ADD / RENAME A PERSON WHOSE MONEY YOU HOLD -->
+    <div class="modal-overlay" id="held-person-modal">
+        <div class="modal-content glass-card">
+            <div class="modal-header">
+                <h2 id="held-person-modal-title">Add Person</h2>
+                <button type="button" class="btn-close-modal" aria-label="Close dialog" onclick="document.getElementById('held-person-modal').classList.remove('active')"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="held-person-form">
+                <div class="form-group">
+                    <label for="held-person-name">Name</label>
+                    <input type="text" id="held-person-name" placeholder="e.g. Uncle" maxlength="60" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('held-person-modal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: MONEY RECEIVED FROM / SPENT FOR A PERSON -->
+    <div class="modal-overlay" id="held-entry-modal">
+        <div class="modal-content glass-card">
+            <div class="modal-header">
+                <h2 id="held-entry-title">Received</h2>
+                <button type="button" class="btn-close-modal" aria-label="Close dialog" onclick="document.getElementById('held-entry-modal').classList.remove('active')"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="held-entry-form">
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="held-amount">Amount (₦)</label>
+                        <div class="input-prefix-wrapper">
+                            <span class="input-prefix">₦</span>
+                            <input type="number" id="held-amount" placeholder="0.00" min="0.01" step="0.01" required>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="held-date">Date</label>
+                        <input type="date" id="held-date" required>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="held-note">What for? (Optional)</label>
+                    <input type="text" id="held-note" maxlength="200">
+                </div>
+                <div class="form-group" data-account-field hidden>
+                    <label for="held-account">Account</label>
+                    <select id="held-account"></select>
+                </div>
+                <label class="checkbox-row" id="held-counted-row" hidden>
+                    <input type="checkbox" id="held-counted">
+                    <span>This account's balance in Steady already includes it</span>
+                </label>
+                <button type="button" class="btn-text tx-delete-link" id="btn-delete-held-entry" hidden>
+                    <i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete this record
+                </button>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('held-entry-modal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" data-confirm-label="Save">Review</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: MOVE A DEBT TO MONEY I'M HOLDING -->
+    <div class="modal-overlay" id="held-move-modal">
+        <div class="modal-content glass-card">
+            <div class="modal-header">
+                <h2>Move to Money I'm Holding</h2>
+                <button type="button" class="btn-close-modal" aria-label="Close dialog" onclick="document.getElementById('held-move-modal').classList.remove('active')"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <form id="held-move-form">
+                <div class="form-group">
+                    <label for="held-move-name">Whose money is it?</label>
+                    <input type="text" id="held-move-name" maxlength="60" required>
+                </div>
+                <fieldset class="form-group held-how">
+                    <legend>When the money came in, how did you record it?</legend>
+                    <label class="checkbox-row"><input type="radio" name="held-move-how" id="held-how-debt" value="debt" checked> <span>Only as this debt</span></label>
+                    <label class="checkbox-row" id="held-how-income-row"><input type="radio" name="held-move-how" id="held-how-income" value="income"> <span>I also logged it as income</span></label>
+                    <label class="checkbox-row" id="held-how-counted-row"><input type="radio" name="held-move-how" id="held-how-counted" value="counted"> <span>My account balance in Steady already includes it</span></label>
+                </fieldset>
+                <div class="form-group" id="held-move-income-group" hidden>
+                    <span class="held-income-label" id="held-income-label">Which income was their money?</span>
+                    <div class="held-incomes" id="held-move-incomes" role="group" aria-labelledby="held-income-label"></div>
+                </div>
+                <div class="form-group" id="held-move-account-group" hidden>
+                    <label for="held-move-account">Which account is it in?</label>
+                    <select id="held-move-account"></select>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-text" onclick="document.getElementById('held-move-modal').classList.remove('active')">Cancel</button>
+                    <button type="submit" class="btn btn-primary" data-confirm-label="Move">Review Move</button>
                 </div>
             </form>
         </div>

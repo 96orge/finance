@@ -30,6 +30,9 @@ be installed to your phone's home screen and used offline. Optional online featu
 - **Debts & Lending** — money you owe and money you've lent out, per-person rollup,
   partial payments that can auto-post as transactions, overdue flags. Settled debts
   tuck away into a collapsible section.
+- **Money I'm Holding** — other people's money in your accounts, tracked per person: what they
+  sent, what you spent for them and what's left. Account balances still match the bank, but
+  it never counts as your income, spending, budgets or net worth. A debt can be moved here.
 - **Goals** — sinking funds with progress, a target-date pace figure, and a "pay yourself
   first" prompt after every logged payment. Reached goals collapse out of the way.
 - **Investments** — a holdings portfolio (units, average cost, a price you update
@@ -50,7 +53,8 @@ be installed to your phone's home screen and used offline. Optional online featu
 - **Assistant (Claude)** — *optional, needs your own Anthropic API key.* **Smart add**
   turns a typed note, a pasted bank alert (SMS or email) or a receipt photo into draft
   transactions you check before saving. **Ask about your money** answers questions using a
-  summary of your own accounts, spending, budgets, debts, goals and investments.
+  summary of your own accounts, spending, budgets, debts, money you hold for others (with
+  their names), goals and investments.
 - **Bank statement import** — *part of Smart add.* Import a PDF or CSV statement (GTBank,
   Access, Kuda, OPay and the rest; Excel users can save as CSV). CSVs are parsed on your
   device so amounts stay exact, and Claude only names and categorises the rows; PDFs are
@@ -133,7 +137,7 @@ Steady only sends data when you use an online feature, and each one says what it
 |---|---|---|
 | ₦/$ rate | ExchangeRate-API | Nothing about you (a plain request for public rates), only when you hold US stocks |
 | US stock prices | Finnhub | Your US tickers and your Finnhub key |
-| Assistant | Anthropic | What you type or photograph; for questions, a summary of your finances |
+| Assistant | Anthropic | What you type or photograph; for questions, a summary of your finances, including the names and balances of people whose money you hold |
 | Statement import | Anthropic | For a CSV, each row's date, money in or out, amount and description, plus your account and category names. A PDF is sent whole; so is a CSV whose columns Steady can't find, but only if you say yes |
 | Monthly review | Anthropic | That month's figures (and the month before, for comparison): totals, categories, budgets, your biggest expenses and income with their titles, goals, debts with the other person's name, net worth; plus last month's reflection and write-up |
 | Reminders | Nothing is sent | Worked out and shown on your device |

@@ -686,6 +686,7 @@
         const acc = state.accounts.find(a => a.id === review.accountId);
         if (!acc || Number(acc.openingBalance || 0) !== 0) return false;
         if (state.transactions.some(t => t.accountId === acc.id)) return false;
+        if ((state.held || []).some(p => p.entries.some(e => e.accountId === acc.id))) return false;
         return !(state.transfers || []).some(x => x.fromAccountId === acc.id || x.toAccountId === acc.id);
     }
 
@@ -697,7 +698,12 @@
 
     /** Re-pair duplicates; untouched rows follow their flags, except `keep` (a row being edited). */
     function refreshDuplicates(keep = null) {
-        const dups = matchDuplicates(review.rows, state.transactions, review.accountId);
+        // Money recorded for other people is already in the account, so match it too.
+        const heldTxs = (state.held || []).flatMap(p => p.entries.map(e => ({
+            title: `${p.name}'s money${e.note ? `: ${e.note}` : ''}`,
+            type: e.kind === 'in' ? 'income' : 'expense', amount: e.amount, date: e.date, accountId: e.accountId
+        })));
+        const dups = matchDuplicates(review.rows, [...state.transactions, ...heldTxs], review.accountId);
         review.rows.forEach((r, i) => {
             r.dup = dups[i];
             r.xfer = r.transfer ? existingTransfer(r) : null;
